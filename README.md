@@ -4,6 +4,8 @@
 
 [English README](README.en.md)
 
+本版借鉴 [grandamenium/dream-skill](https://github.com/grandamenium/dream-skill) 的信号收集思路、[Hindsight](https://github.com/hindsightai/hindsight) 的证据整合，以及 OpenAI [Dots 的项目工作方式](https://help.openai.com/en/articles/20001530-getting-started-with-your-dot)。每轮先从调用者和交接记录形成简短审查简报，写清当前判断、验收标准、获准来源和哪些变化值得追查，再在授权范围内做只读增量发现。发现阶段的临时观察只留在独立运行目录，不能当作证据、检查点或写入权限。从新增的授权交接或会话记录中定向寻找纠错线索，再回到原始证据核验。每个判断按项目范围、时间区间和主张建立唯一条目。同一结果在不同语言、摘要或交接中的重复转述只作为来源链，不重复计证，必须用实际的来源、事件、结果、版本和定位标识它所源自的原始记录。`JUDGMENT_LEDGER.json` 是唯一的判断处置表，`CORRECTION_REVIEW.json` 只记录候选、判断 ID 和覆盖状态。缺少转述来源链接时先标记链接待核，不把已有原始证据支持的判断自动改成 `DEFER`；如果记录确实声称发生了需要新原始证据的中间变化，才将该判断 `DEFER`。正式项目记忆仍须经过审阅并得到明确授权。
+
 ## 名称
 
 「三省」取自《论语·学而》中曾子的「吾日三省吾身」，读作 *sān xǐng*，意为反省和检查。Sanxing 借这个名字提醒研究 Agent 每轮回答三个问题。
@@ -31,11 +33,13 @@ Sanxing 适合需要核对旧总结、基于已有项目记录形成下一步研
 把仓库放到 Agent 能读取的位置，将下方提示中的 `SKILL.md` 换成文件的实际路径。预算可以填「最多 30 分钟，单次本地 CPU 检查」。首轮把检查点填为 `none`。
 
 ```text
-先读取 <path_to_repo>/SKILL.md，按 research-dreaming 0.3.1 执行。
+先读取 <path_to_repo>/SKILL.md，按 research-dreaming 0.5.1 执行。
 项目是 <project>，本轮范围是 <scope>。
 只读项目证据是 <approved_project_records>。
 结果写入独立目录 <output_dir>，预算是 <budget>。
 上一次成功检查点是 <previous_checkpoint_or_none>。
+
+先写出本轮简短审查简报：要核对的旧判断、验收标准、获准来源，以及什么变化值得追查。发现只做授权范围内的只读检查，临时观察不算证据或检查点。
 
 先建立范围内完整的 catalog.json，再运行增量证据扫描。
 从原始项目证据中自己选择一个可能改变项目判断的问题。
@@ -52,12 +56,13 @@ Sanxing 适合需要核对旧总结、基于已有项目记录形成下一步研
 
 1. 建立 `catalog.json`，用稳定 ID 完整列出范围内来源。
 2. 运行增量扫描，检查新增、修改、删除和未变化来源。
-3. 阅读新增或修改的原始证据。若调用者提供了论文，将相关论文的具体页码或段落纳入分析。
-4. 选择一个能影响明确判断的可证伪问题，区分观察、推断、方案和未决事项。
-5. 定义竞争预测、输入、数据划分或独立重复单位、指标、不确定性、反证条件和阈值。
-6. 决定是否执行最小检查。冻结证据不足时，输出 `PLAN_ONLY`。
-7. 保存报告、机器可读结果、精确命令、哈希、日志和交接信息。
-8. 扫描和证据审阅都成功后，才推进检查点。
+3. 若有新增或修订的交接或会话记录，先定向找纠错、决策变更、重复提醒和隐含的改名、替换、默认值或范围变化，读取上下文并回到原始证据核对时间与范围。先写当前判断、验收标准、获准来源和需要追查的变化，沿着“旧判断 → 原始回执 → 当前支持的判断”记录证据。明确的 pending→resolved 或 open→closed 变化，在原始回执支持时处置为 `REVISE`。按范围、时间区间和主张建立唯一判断条目。`JUDGMENT_LEDGER.json` 是唯一的处置来源，在判断内部区分 `primary` 和 `paraphrase`，后者用实际 `origin_refs` 指向原始来源、事件、结果、版本和定位。`CORRECTION_REVIEW.json` 只记录候选的 `judgment_id` 和覆盖状态。同一判断的重复转述不重复计证。若转述来源链接待核但没有声称新变化，保留已有判断；若记录声称发生了需要新原始证据的中间变化，才处置为 `DEFER`。如果一个来源有任何判断为 `DEFER`，就不要把该来源 ID 放进 `reviewed.json`，同时列出缺失证据。其他独立且完整的来源仍可推进。
+4. 阅读新增或修改的原始证据。若调用者提供了论文，将相关论文的具体页码或段落纳入分析。
+5. 选择一个能影响明确判断的可证伪问题，区分观察、推断、方案和未决事项。
+6. 定义竞争预测、输入、数据划分或独立重复单位、指标、不确定性、反证条件和阈值。
+7. 决定是否执行最小检查。冻结证据不足时，输出 `PLAN_ONLY`。
+8. 保存报告、机器可读结果、精确命令、哈希、日志和交接信息。重试时复用已保存的交接负载，不要求模型分析逐字相同。
+9. 扫描和证据审阅都成功后，才推进检查点。
 
 ## 增量扫描和检查点
 
@@ -83,7 +88,7 @@ mkdir -p runs/first
 python scripts/evidence_delta.py scan --catalog catalog.json > runs/first/DELTA.json
 ```
 
-首轮会把当前清单里的所有来源标为新增。审阅后再写 `RESULT.json`，包含 `project`、`scope`、`status` 和 `delta_sha256`，后者是实际保存的 `DELTA.json` 文件的 SHA-256。可用下面第一条命令计算哈希。在 `reviewed.json` 写入已审阅并记录处理结论的稳定 ID，例如 `["project-index"]`。确认审阅有效后再运行第二条命令。
+首轮会把当前清单里的所有来源标为新增。审阅后再写 `RESULT.json`，包含 `project`、`scope`、`status` 和 `delta_sha256`，后者是实际保存的 `DELTA.json` 文件的 SHA-256。可用下面第一条命令计算哈希。在 `reviewed.json` 只写入本轮 `added`、`changed` 或 `removed` 且已完成证据处置的稳定 ID。未变化来源只能作为引用，不能写入该列表。有任何候选为 `DEFER` 的来源不得写入该列表。交接前核对报告或决策索引使用的每个变化都有纠错处置和原始证据链接。确认审阅有效后再运行第二条命令。
 
 ```bash
 python -c "import hashlib; from pathlib import Path; print(hashlib.sha256(Path('runs/first/DELTA.json').read_bytes()).hexdigest())"
@@ -107,6 +112,8 @@ python scripts/evidence_delta.py scan --catalog catalog.json --previous runs/fir
 - `RESULT.json` 记录机器可读状态、范围、哈希和下一步
 - `RUN.md` 记录执行过或计划执行的命令
 - `DELTA.json` 记录增量扫描结果
+- `CORRECTION_REVIEW.json`（运行纠错回看时生成）记录纠错候选、原始证据核验和处置结果
+- `JUDGMENT_LEDGER.json`（运行纠错回看时生成）按判断记录范围、时间、主张、来源角色、来源链和唯一处置
 - `CHECKPOINT.json` 记录已审阅来源的检查点
 - `reviewed.json` 列出已完成证据处置的稳定 ID
 
@@ -118,6 +125,6 @@ python scripts/evidence_delta.py scan --catalog catalog.json --previous runs/fir
 
 ## 内容
 
-- [SKILL.md](SKILL.md) 研究流程，版本 0.3.1
+- [SKILL.md](SKILL.md) 研究流程，版本 0.5.1
 - [scripts/evidence_delta.py](scripts/evidence_delta.py) 增量证据扫描和检查点工具
 - [README.en.md](README.en.md) English documentation

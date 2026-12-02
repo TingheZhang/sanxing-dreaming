@@ -2,7 +2,7 @@
 name: research-dreaming
 description: Run an evidence-bounded research pass with incremental project-evidence review, optional caller-supplied literature, testable hypotheses, and reproducible handoff artifacts.
 metadata:
-  version: 0.3.1
+  version: 0.5.1
   scope: cross-agent research workflow
   incremental-evidence: true
   literature-synthesis: true
@@ -10,13 +10,19 @@ metadata:
 
 # Research dreaming
 
-Use this skill for a bounded research pass across project records, with optional literature synthesis. Preserve the incremental review mechanics from `agent-dream`: orient, gather, compare, and hand off. The workflow is model-neutral and does not require a runtime experiment when evidence cannot change a decision.
+Use this skill for a bounded research pass across project records, with optional literature synthesis. Preserve the incremental review mechanics from `agent-dream`: orient, gather, compare, and hand off. The targeted correction review is inspired by [grandamenium/dream-skill](https://github.com/grandamenium/dream-skill), especially its signal-gathering pass over recent sessions. Its evidence ledger also follows Hindsight’s distinction between source facts and derived observations, with provenance preserved when an observation is refined. Add that review when new authorized handoff or session records may contain a correction, changed decision, or repeated reminder. The workflow is model-neutral and does not require a runtime experiment when evidence cannot change a decision.
 
 ## Inputs and boundaries
 
 Read the project identifier and handoff summary supplied by the caller. Read formal memory and original evidence through the approved project reader or repository paths. Treat summaries, old status claims, generated indexes, and prior hypotheses as claims to check. Keep raw sessions and credentials local.
 
 The caller must provide an independent output directory and an execution budget. Create no production writes, deployments, service changes, model-training jobs, or formal-memory updates unless explicitly authorized. Do not assume a previous agent's proposed experiment is the question for this run.
+
+## Review brief and scoped discovery
+
+At the start of each pass, infer a compact review brief from the caller and handoff. Record the decision or baseline under review, the known acceptance criteria, the permitted read-only sources, and the changes that would matter enough to revisit it. If a field is absent, keep it unknown and do not invent a baseline, threshold, owner, or transition.
+
+Run the delta scan and a scoped read-only discovery on every invocation. Treat provisional observations from that discovery as local working notes until they are tied to an authorized source. They are not evidence, checkpoint entries, or permission to write memory. This workflow has no background scheduler or automatic follow-up. Action authorization remains separate from evidence sufficiency.
 
 Use the latest successful checkpoint named in the project handoff when its `project` and exact `scope` match. Build `catalog.json` from the authorized source list or a complete enumeration within the agreed scope. Choose stable IDs that survive renames. Use verified immutable revisions for remote items and resolve their IDs through the project reader. Give a changed scope a fresh baseline. The first scan without a predecessor marks current items as added.
 
@@ -52,6 +58,22 @@ Save successful JSON stdout as `DELTA.json`. Inspect added, changed, removed, an
 
 If the verified delta has no changes and there is no requested topic or manual override, record `NO_NEW_EVIDENCE` with a short report. If enumeration is incomplete, the scan errors, or the promised predecessor is unavailable or mismatched, preserve the error in the run record and mark incremental review `NOT_VERIFIED`. A bounded manual check may continue with available evidence. Checkpoint advancement requires a verified scan.
 
+## Targeted correction review
+
+When the verified delta contains newly added or revised handoff or session records, scan only those authorized records for correction signals before choosing the research question. Use keyword triage plus semantic matches and paraphrases in the project language. Include implicit updates, renames, replacements, default changes, and scope changes that alter how an older judgment is used even when written as a mundane observation without correction language. Examples include Chinese “其实/不对/更正/改成/从现在起/一直提醒”, English “actually/wrong/correction/changed to/from now on/keep reminding”, and equivalent wording such as “the old gate was interpreted too broadly” or “this condition applies only to the sister-donor check”. Do not export raw exchanges. Retain only a short, necessary redacted excerpt or structured claim, its stable source ID and line, message, page, or section locator, and create `CORRECTION_REVIEW.json` in the independent output directory.
+
+For each candidate, record the old judgment, candidate correction, source locator, date or revision, affected decision link, where the decision applies, and the original proof that could confirm or reject it. Re-read that proof with its time and scope. `JUDGMENT_LEDGER.json` is authoritative for the one disposition per judgment. `CORRECTION_REVIEW.json` is only a candidate and coverage view: reference its `judgment_id`, source locator, and `coverage_status`, and do not issue a second disposition there. Use `REVISE` only when primary evidence supports a changed judgment. Use `RETAIN` when same-scope evidence resolves the challenge or the suggestion concerns a future decision, so no intervening change is asserted. Use `DEFER` when a record asserts an intervening change that requires new primary evidence and the available dated evidence supports only a provisional current default. Preserve that default, list the exact evidence needed, and exclude the source from acceptance. A correction signal alone never advances a checkpoint or formal memory.
+
+An explicit state transition such as pending to resolved, open to closed, or provisional to accepted is a judgment change and uses `REVISE` when the original receipt supports it, even if no code or operational action is requested. If the prior state or its effective interval is unknown, preserve the uncertainty and do not manufacture a transition.
+
+Keep a negative control in the review when available, such as a challenge that should leave a known judgment unchanged. Preserve the prior claim and its source alongside every disposition. Link the selected disposition from the current handoff, including the affected decision, where it applies, the old judgment, and the original proof. If any candidate from a source is `DEFER`, exclude that whole source stable ID from `reviewed.json`, even when other candidates from that source are resolved. Independent complete sources may still advance on an otherwise eligible run. Formal project memory remains subject to review and explicit authorization. If the scan is retried, reuse the saved handoff payload and event ID. The correction analysis need not be recomputed identically, provided the input hashes and resulting disposition are recorded.
+
+## Judgment ledger
+
+For every distinct judgment touched by the current delta, write one entry to `JUDGMENT_LEDGER.json`, keyed by exact project scope, time or effective interval, and claim. Keep one disposition per judgment. Trace the prior judgment, its effective scope or interval, the original receipt, and the supported current judgment before choosing `REVISE`, `RETAIN`, or `DEFER`. Do not create a second judgment merely because the same result appears in another note, language, summary, or handoff. Classify each source occurrence within a judgment as `primary` (the original decision, measurement, or dated record) or `paraphrase` (a restatement). A paraphrase must carry `origin_refs` containing the actual original source, event, result, revision, and locator identity. `origin_judgment_id` may link a prior ledger entry but is never sufficient as an origin. Canonical primary origins count once. Multiple files from the same run, copied exports, or repeated wording are not independent evidence and cannot increase a proof count. If a paraphrase's origin link is pending, record that linkage as pending while preserving an independently established judgment. If the paraphrase asserts a new intervening change that requires primary evidence, its judgment is `DEFER` until that evidence is found.
+
+The ledger entry must include `judgment_id`, `scope`, `time_interval`, `claim`, `sources` with per-occurrence `role`, stable ID, locator, and `origin_refs` when paraphrased, `disposition`, `evidence_basis`, and `affected_decision`. Cover every distinct claim in each added, changed, or removed source, including future proposals and negative controls. A source is eligible for `reviewed.json` only when all of its distinct claims are covered, durable or paraphrased claims have either a verified primary origin or an explicitly pending linkage that does not assert a new change, and no judgment is `DEFER`. An unresolved origin link alone does not block an independently established judgment. This ledger is an audit of judgment handling, not a new memory layer.
+
 ## Decision rule and workflow
 
 1. Build an evidence map from relevant delta sources with identity, status, date, revision, exact claim, and section/page provenance. Separate observed, inferred, proposed, and unresolved claims.
@@ -65,9 +87,9 @@ If the verified delta has no changes and there is no requested topic or manual o
 
 ## Result and checkpoint rules
 
-`RESULT.json` records exact `project` and `scope` plus `delta_sha256`, the SHA-256 of the saved `DELTA.json` bytes when available. A verified pass can have status `COMPLETED`, including a credible null result or a protocol that meets the plan requirements. For the protocol, set `verification_status` to `PLAN_ONLY` and record why execution was deferred. `NO_NEW_EVIDENCE` requires an empty delta. Failed, unresolved, or unverifiable work remains `UNRESOLVED` or `NOT_VERIFIED` and cannot advance the checkpoint.
+`RESULT.json` records exact `project` and `scope` plus `delta_sha256`, the SHA-256 of the saved `DELTA.json` bytes when available. When correction review runs, include its `correction_review_sha256`, `judgment_ledger_sha256`, and the reviewed source IDs. A verified pass can have status `COMPLETED`, including a credible null result or a protocol that meets the plan requirements. For the protocol, set `verification_status` to `PLAN_ONLY` and record why execution was deferred. `NO_NEW_EVIDENCE` requires an empty delta. Failed, unresolved, or unverifiable work remains `UNRESOLVED` or `NOT_VERIFIED` and cannot advance the checkpoint.
 
-After verifying the artifacts, write the list of reviewed stable IDs to a JSON array and run:
+Before handoff, reconcile every added, changed, or removed source used in the report or decision index with a linked correction disposition and original-evidence anchor. A change used in the report without that link is unresolved. After verifying the artifacts, write the list of reviewed stable IDs to a JSON array and run. Include only IDs present in the current scan’s `added`, `changed`, or `removed` sets and whose evidence review is complete. Unchanged IDs are citation-only and must not appear in `reviewed.json`. Exclude any source ID with a `DEFER` candidate. Include independent sources whose complete evidence dispositions are recorded.
 
 ```text
 python scripts/evidence_delta.py checkpoint --scan <DELTA.json> --result <RESULT.json> --reviewed <reviewed.json>
@@ -77,11 +99,11 @@ Save successful stdout as `CHECKPOINT.json` when eligible. Include an ID only af
 
 ## Output contract
 
-Write `DREAM_REPORT.md`, `RESULT.json`, and `RUN.md`, plus `DELTA.json` for a successful scan and `CHECKPOINT.json` when eligible. Include the named decision, sources with section or page anchors, competing predictions, executed check or deferred protocol, and acceptance criteria. Label commands as executed or planned. Use stable relative links for run artifacts, UTC timestamps, and a run ID.
+Write `DREAM_REPORT.md`, `RESULT.json`, and `RUN.md`, plus `DELTA.json` for a successful scan, `CORRECTION_REVIEW.json` and `JUDGMENT_LEDGER.json` when targeted correction review runs, and `CHECKPOINT.json` when eligible. Include the named decision, sources with section or page anchors, competing predictions, executed check or deferred protocol, and acceptance criteria. Label commands as executed or planned. Use stable relative links for run artifacts, UTC timestamps, and a run ID.
 
 ## Memory handoff
 
-AI Memory carries the structured cross-agent handoff. Record the event ID, session identifier, Skill version, exact project/scope, progress, status, independent output path, delta and optional checkpoint, next step, and acceptance condition. A retry keeps the same event ID and identical payload. Formal project knowledge belongs in Basic Memory after review, with the evidence scope, source run, and open questions.
+AI Memory carries the structured cross-agent handoff. Record the event ID, session identifier, Skill version, exact project/scope, progress, status, independent output path, delta and optional checkpoint, what changed, why it matters, the source, the next action, and the acceptance condition. Include any affected decision link with where it applies, the prior judgment, and original proof. Name an owner only when the evidence names one; leave ownership open when it does not. A retry reuses the saved handoff payload and same event ID. Formal project knowledge belongs in Basic Memory after review and explicit authorization, with the evidence scope, source run, and open questions.
 
 ## Stop conditions
 

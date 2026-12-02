@@ -4,6 +4,8 @@ Sanxing is a research-dreaming Skill for research agents. It revisits original e
 
 [中文版 README](README.md)
 
+This version borrows signal gathering from [grandamenium/dream-skill](https://github.com/grandamenium/dream-skill), evidence-grounded consolidation from [Hindsight](https://github.com/hindsightai/hindsight), and project follow-up ideas from OpenAI’s [Dots guidance](https://help.openai.com/en/articles/20001530-getting-started-with-your-dot). Each pass begins with a compact review brief inferred from the caller and handoff: the judgment or baseline, acceptance criteria, permitted sources, and changes worth investigating. Discovery is scoped and read-only. Provisional observations stay in the independent run directory and are not evidence, checkpoint entries, or write authorization. The workflow does not add background scheduling. It looks for correction signals in newly authorized handoff or session records, including semantic paraphrases beyond keywords and implicit updates, renames, replacements, default changes, or scope changes that alter how an older judgment is used. Each judgment has one key made from project scope, time interval, and claim. `JUDGMENT_LEDGER.json` is the only authoritative disposition table. `CORRECTION_REVIEW.json` records candidates, judgment IDs, and coverage status. Trace the prior judgment, original receipt, and supported current judgment before choosing a disposition. A `paraphrase` must point to actual primary source, event, result, revision, and locator identities in `origin_refs`; a prior `origin_judgment_id` alone is insufficient. Repeated wording is not independent evidence. An explicit pending-to-resolved or open-to-closed transition is `REVISE` when the original receipt supports it. A pending origin link does not change an independently established judgment, while an asserted intervening change that needs new primary evidence is `DEFER`. Formal project memory remains subject to review and explicit authorization.
+
 ## The name
 
 The name comes from Zengzi’s words in the first book of the *Analects*, 「吾日三省吾身」, about examining oneself each day. 三省 is read *sān xǐng*, with 省 meaning to reflect or examine. Sanxing uses the name to frame three questions for each research pass.
@@ -31,12 +33,14 @@ Each caller provides a project identifier, scope, approved read-only project rec
 Put the repository somewhere your agent can read and give it the path to `SKILL.md`. Fill in the fields below and send the prompt to the agent. An example budget is 30 minutes for a single local CPU check. Use `none` for the previous checkpoint on your first pass.
 
 ```text
-First read <path_to_repo>/SKILL.md and follow research-dreaming 0.3.1.
+First read <path_to_repo>/SKILL.md and follow research-dreaming 0.5.1.
 The project is <project> and the scope is <scope>.
 Approved read-only project evidence is <approved_project_records>.
 Write results to the independent directory <output_dir>.
 The execution budget is <budget>.
 The previous successful checkpoint is <previous_checkpoint_or_none>.
+
+Start with a short review brief covering the prior judgment, acceptance criteria, permitted sources, and changes worth investigating. Discovery is read-only and scoped to those sources; provisional observations are local notes, not evidence or checkpoint entries.
 
 First build a complete catalog.json for the scope and run the incremental evidence scan.
 Choose one question from the original project evidence that could change a project judgment.
@@ -55,12 +59,13 @@ The caller may ask the agent to choose the topic. Do not carry a previous agent'
 
 1. Build `catalog.json` with stable IDs and a complete inventory for the agreed scope.
 2. Run the incremental scan and inspect added, changed, removed, and unchanged sources.
-3. Read original evidence from added and changed sources. Inspect paper pages or sections only when literature inputs were supplied.
-4. Choose one falsifiable question that could affect a named judgment. Separate observed, inferred, proposed, and unresolved claims.
-5. Define competing predictions, inputs, split or replication unit, metric, uncertainty, falsifier, and threshold.
-6. Decide whether to run the minimal check. If frozen evidence is missing, deliver the protocol with `PLAN_ONLY`.
-7. Save the report, machine-readable result, exact commands, hashes, logs, and handoff.
-8. Advance a checkpoint only after the scan and evidence review are verified.
+3. If new or revised handoff or session records are in scope, first locate correction signals and implicit renames, replacements, default changes, or scope changes, read surrounding context, and verify each candidate against original evidence with its time and scope. Start from the review brief. Key each distinct judgment by scope, time interval, and claim, and trace the prior judgment to the original receipt and supported current judgment. Write the single disposition in `JUDGMENT_LEDGER.json`. Classify source occurrences as `primary` or `paraphrase`; paraphrases must use actual `origin_refs` for primary source, event, result, revision, and locator identities. An explicit pending-to-resolved or open-to-closed transition is `REVISE` when the original receipt supports it. Use `CORRECTION_REVIEW.json` only for candidate IDs and coverage status. Repeated paraphrases are not independent evidence. A missing paraphrase link remains pending when no new change is asserted; a claimed intervening change that needs new primary evidence is `DEFER`. Exclude a source with a deferred judgment from `reviewed.json` and list the exact missing evidence. Independent complete sources may still advance.
+4. Read original evidence from added and changed sources. Inspect paper pages or sections only when literature inputs were supplied.
+5. Choose one falsifiable question that could affect a named judgment. Separate observed, inferred, proposed, and unresolved claims.
+6. Define competing predictions, inputs, split or replication unit, metric, uncertainty, falsifier, and threshold.
+7. Decide whether to run the minimal check. If frozen evidence is missing, deliver the protocol with `PLAN_ONLY`.
+8. Save the report, machine-readable result, exact commands, hashes, logs, and handoff. On retry, reuse the saved handoff payload and do not require model analysis to be text-identical.
+9. Advance a checkpoint only after the scan and evidence review are verified.
 
 ## Incremental scan and checkpoint
 
@@ -86,7 +91,7 @@ mkdir -p runs/first
 python scripts/evidence_delta.py scan --catalog catalog.json > runs/first/DELTA.json
 ```
 
-The first scan marks all catalog entries as added. After review, write `RESULT.json` with `project`, `scope`, `status`, and `delta_sha256`, the SHA-256 hash of the actual saved `DELTA.json` file. Use the first command below to compute the hash. In `reviewed.json`, list the stable IDs you reviewed and documented, for example `["project-index"]`. Run the second command after verifying the review.
+The first scan marks all catalog entries as added. After review, write `RESULT.json` with `project`, `scope`, `status`, and `delta_sha256`, the SHA-256 hash of the actual saved `DELTA.json` file. Use the first command below to compute the hash. In `reviewed.json`, list only stable IDs in the current scan’s `added`, `changed`, or `removed` sets whose evidence review is complete, for example `["project-index"]`. Unchanged sources are citation-only and must not appear in `reviewed.json`. Exclude any source with a `DEFER` candidate. Before handoff, reconcile every changed source used in the report or decision index with a correction disposition and original-evidence link. Run the second command after verifying the review.
 
 ```bash
 python -c "import hashlib; from pathlib import Path; print(hashlib.sha256(Path('runs/first/DELTA.json').read_bytes()).hexdigest())"
@@ -110,10 +115,12 @@ A successful pass usually contains the following files.
 - `RESULT.json` for machine-readable status, scope, hashes, and next steps
 - `RUN.md` for executed and planned commands
 - `DELTA.json` for the incremental scan
+- `CORRECTION_REVIEW.json` (created when correction review runs) for correction candidates, source verification, and dispositions
+- `JUDGMENT_LEDGER.json` (created when correction review runs) for one disposition per scope/time/claim judgment, source roles, and paraphrase lineage
 - `CHECKPOINT.json` for the reviewed-source checkpoint
 - `reviewed.json` for stable IDs with completed evidence dispositions
 
-Keep the run in an independent directory. Update formal project memory only after human review.
+Keep the run in an independent directory. Update formal project memory only after review and explicit authorization.
 
 ## Example
 
@@ -121,7 +128,7 @@ Suppose the question is whether a model component yields at least a 0.5% relativ
 
 ## Included files
 
-- [SKILL.md](SKILL.md) research workflow, version 0.3.1
+- [SKILL.md](SKILL.md) research workflow, version 0.5.1
 - [scripts/evidence_delta.py](scripts/evidence_delta.py) incremental evidence scan and checkpoint utility
 - [README.md](README.md) Chinese documentation
 
