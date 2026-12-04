@@ -33,7 +33,7 @@ Each caller provides a project identifier, scope, approved read-only project rec
 Put the repository somewhere your agent can read and give it the path to `SKILL.md`. Fill in the fields below and send the prompt to the agent. An example budget is 30 minutes for a single local CPU check. Use `none` for the previous checkpoint on your first pass.
 
 ```text
-First read <path_to_repo>/SKILL.md and follow research-dreaming 0.6.0.
+First read <path_to_repo>/SKILL.md and follow research-dreaming 0.5.1.
 The project is <project> and the scope is <scope>.
 Approved read-only project evidence is <approved_project_records>.
 Write results to the independent directory <output_dir>.
@@ -57,16 +57,15 @@ The caller may ask the agent to choose the topic. Do not carry a previous agent'
 
 ## Pass lifecycle
 
-1. Build `catalog.json` with stable IDs and a complete inventory for the agreed scope. When the project's artifact tree is in scope, enumerate it too and give notes and artifacts distinct ID prefixes such as `mem:` and `proj:`.
-2. Run the incremental scan and inspect added, changed, removed, and unchanged sources. Then run `scripts/unindexed_results.py` to find result folders added in this scan that no note names: the parts of the project tree that are ahead of memory.
+1. Build `catalog.json` with stable IDs and a complete inventory for the agreed scope.
+2. Run the incremental scan and inspect added, changed, removed, and unchanged sources.
 3. If new or revised handoff or session records are in scope, first locate correction signals and implicit renames, replacements, default changes, or scope changes, read surrounding context, and verify each candidate against original evidence with its time and scope. Start from the review brief. Key each distinct judgment by scope, time interval, and claim, and trace the prior judgment to the original receipt and supported current judgment. Write the single disposition in `JUDGMENT_LEDGER.json`. Classify source occurrences as `primary` or `paraphrase`; paraphrases must use actual `origin_refs` for primary source, event, result, revision, and locator identities. An explicit pending-to-resolved or open-to-closed transition is `REVISE` when the original receipt supports it. Use `CORRECTION_REVIEW.json` only for candidate IDs and coverage status. Repeated paraphrases are not independent evidence. A missing paraphrase link remains pending when no new change is asserted; a claimed intervening change that needs new primary evidence is `DEFER`. Exclude a source with a deferred judgment from `reviewed.json` and list the exact missing evidence. Independent complete sources may still advance.
 4. Read original evidence from added and changed sources. Inspect paper pages or sections only when literature inputs were supplied.
-5. Choose one falsifiable question that could affect a named judgment. Separate observed, inferred, proposed, and unresolved claims. When the question is whether a proposed experiment is worth running, first check on existing frozen per-target data whether its arms can differ at all: rank-correlate the arms' scores; about .9 or more means the contrast cannot be decisive. For every tuned quantity, record how it was selected, cross-fitted or on the scored data (`oracle`), and label oracle numbers when cited.
-6. Define competing predictions, inputs, split or replication unit, metric, uncertainty, falsifier, and threshold. Write the threshold and reading rule before computing anything.
+5. Choose one falsifiable question that could affect a named judgment. Separate observed, inferred, proposed, and unresolved claims.
+6. Define competing predictions, inputs, split or replication unit, metric, uncertainty, falsifier, and threshold.
 7. Decide whether to run the minimal check. If frozen evidence is missing, deliver the protocol with `PLAN_ONLY`.
 8. Save the report, machine-readable result, exact commands, hashes, logs, and handoff. On retry, reuse the saved handoff payload and do not require model analysis to be text-identical.
-9. Advance a checkpoint only after the scan and evidence review are verified. When the delta exceeds the budget, review notes before artifacts, list deferred IDs with reasons in the report, and record coverage in `RESULT.json`.
-10. When the project lives on a remote host, copy the run directory to the project's host-side directory after the checkpoint, without large snapshots, and compare SHA-256 per file before reporting it as saved.
+9. Advance a checkpoint only after the scan and evidence review are verified.
 
 ## Incremental scan and checkpoint
 
@@ -129,9 +128,7 @@ Suppose the question is whether a model component yields at least a 0.5% relativ
 
 ## Included files
 
-- [SKILL.md](SKILL.md) research workflow, version 0.6.0
+- [SKILL.md](SKILL.md) research workflow, version 0.5.1
 - [scripts/evidence_delta.py](scripts/evidence_delta.py) incremental evidence scan and checkpoint utility
-- [scripts/unindexed_results.py](scripts/unindexed_results.py) lists catalogued result folders that no note names
-- [scripts/trace_numbers.py](scripts/trace_numbers.py) traces a decision document's numbers to the corpus
 - [README.md](README.md) Chinese documentation
 

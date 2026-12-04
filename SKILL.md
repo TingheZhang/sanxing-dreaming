@@ -1,8 +1,8 @@
 ---
 name: research-dreaming
-description: Run an evidence-bounded research pass with incremental project-evidence review, optional caller-supplied literature, testable hypotheses, and reproducible handoff artifacts. Use for a bounded "dreaming" or evidence review pass over a research project's records, to audit a decision document or paper outline against the corpus, to pre-check a planned experiment or ablation before it runs, or to find finished results that memory has not indexed.
+description: Run an evidence-bounded research pass with incremental project-evidence review, optional caller-supplied literature, testable hypotheses, and reproducible handoff artifacts.
 metadata:
-  version: 0.6.0
+  version: 0.5.1
   scope: cross-agent research workflow
   incremental-evidence: true
   literature-synthesis: true
@@ -24,7 +24,7 @@ At the start of each pass, infer a compact review brief from the caller and hand
 
 Run the delta scan and a scoped read-only discovery on every invocation. Treat provisional observations from that discovery as local working notes until they are tied to an authorized source. They are not evidence, checkpoint entries, or permission to write memory. This workflow has no background scheduler or automatic follow-up. Action authorization remains separate from evidence sufficiency.
 
-Use the latest successful checkpoint named in the project handoff when its `project` and exact `scope` match. Build `catalog.json` from the authorized source list or a complete enumeration within the agreed scope. When the project keeps result artifacts outside its notes, enumerate that tree too and give notes and artifacts distinct ID prefixes (for example `mem:` and `proj:`), so the scan can tell memory from the work that outran it. Choose stable IDs that survive renames. Use verified immutable revisions for remote items and resolve their IDs through the project reader. Give a changed scope a fresh baseline. The first scan without a predecessor marks current items as added.
+Use the latest successful checkpoint named in the project handoff when its `project` and exact `scope` match. Build `catalog.json` from the authorized source list or a complete enumeration within the agreed scope. Choose stable IDs that survive renames. Use verified immutable revisions for remote items and resolve their IDs through the project reader. Give a changed scope a fresh baseline. The first scan without a predecessor marks current items as added.
 
 ```json
 {
@@ -56,19 +56,7 @@ python scripts/evidence_delta.py scan --catalog <catalog.json> [--previous <chec
 
 Save successful JSON stdout as `DELTA.json`. Inspect added, changed, removed, and unchanged IDs. A changed locator with the same fingerprint is unchanged. Read added and changed sources first. Follow old pointers when they help interpret an item, verify a contradiction, or address a requested topic. Preserve the old claim alongside newer evidence. Distinguish a catalog removal from a missing or unreadable declared file.
 
-If the verified delta has no changes and there is no requested topic or manual override, record `NO_NEW_EVIDENCE` with a short report. With a manual override, audit the document that carries the pending decision (outline, plan, claim matrix) instead of re-reading everything: trace its numeric tokens to the corpus with `scripts/trace_numbers.py`, then list by hand the statements that later evidence has overtaken, each with the source section that supersedes it. If enumeration is incomplete, the scan errors, or the promised predecessor is unavailable or mismatched, preserve the error in the run record and mark incremental review `NOT_VERIFIED`. A bounded manual check may continue with available evidence. Checkpoint advancement requires a verified scan.
-
-When the delta is larger than the budget allows, review notes before artifacts, record every deferred ID with its reason in the report, and state the coverage in `RESULT.json`. Deferred items keep their previous revisions and recur next time.
-
-## Artifact-ahead-of-memory check
-
-After the scan, run:
-
-```text
-python scripts/unindexed_results.py --catalog <catalog.json> --delta <DELTA.json> --notes-prefix mem:
-```
-
-It lists result folders added in this scan that no note names. Read those result files before choosing a question, report them as "in the project tree, not in memory", and say in the report that their design and pre-registration were not reviewed unless they were. Do not write the missing note yourself without authorization; name it as an acceptance criterion.
+If the verified delta has no changes and there is no requested topic or manual override, record `NO_NEW_EVIDENCE` with a short report. If enumeration is incomplete, the scan errors, or the promised predecessor is unavailable or mismatched, preserve the error in the run record and mark incremental review `NOT_VERIFIED`. A bounded manual check may continue with available evidence. Checkpoint advancement requires a verified scan.
 
 ## Targeted correction review
 
@@ -88,10 +76,10 @@ The ledger entry must include `judgment_id`, `scope`, `time_interval`, `claim`, 
 
 ## Decision rule and workflow
 
-1. Build an evidence map from relevant delta sources with identity, status, date, revision, exact claim, and section/page provenance. Separate observed, inferred, proposed, and unresolved claims. For any tuned quantity, record how it was selected: cross-fitted, or chosen on the scored data (`oracle`). Label oracle numbers wherever they are cited and do not compare them with cross-fitted ones.
+1. Build an evidence map from relevant delta sources with identity, status, date, revision, exact claim, and section/page provenance. Separate observed, inferred, proposed, and unresolved claims.
 2. If literature mode is active, use connections in the supplied material to generate or refine a hypothesis.
-3. Choose one impactful, falsifiable question. Name the interpretation or action it could change and why it matters. When the question is whether a proposed experiment is worth running, first check on existing frozen per-target data whether its arms can differ at all: rank-correlate the arms' scores across targets. A correlation of about .9 or more means the contrast cannot be decisive whichever way it ends, and the design needs a different arm.
-4. Write a hypothesis and competing explanation, then define inputs, split/test unit, metric, uncertainty, falsifier, decision threshold, and the exact evidence needed. Write the threshold and reading rule before computing anything, and keep that file with the run.
+3. Choose one impactful, falsifiable question. Name the interpretation or action it could change and why it matters.
+4. Write a hypothesis and competing explanation, then define inputs, split/test unit, metric, uncertainty, falsifier, decision threshold, and the exact evidence needed.
 5. Decide whether to run a check: run only the smallest authorized, bounded check when (a) real, frozen, relevant evidence is accessible and (b) plausible differing outcomes would change the named interpretation or action. Do not force a runtime for a plan-only case.
 6. If those conditions are not met, deliver an executable falsifiable protocol instead: competing predictions, inputs, split/test unit, metric, falsifier/decision threshold, why execution is deferred, and the exact next access required.
 7. A surrogate is allowed only when it can inform a named methodological decision. Label surrogate and exploratory results clearly; never call them project results or hypothesis confirmation.
@@ -112,12 +100,6 @@ Save successful stdout as `CHECKPOINT.json` when eligible. Include an ID only af
 ## Output contract
 
 Write `DREAM_REPORT.md`, `RESULT.json`, and `RUN.md`, plus `DELTA.json` for a successful scan, `CORRECTION_REVIEW.json` and `JUDGMENT_LEDGER.json` when targeted correction review runs, and `CHECKPOINT.json` when eligible. Include the named decision, sources with section or page anchors, competing predictions, executed check or deferred protocol, and acceptance criteria. Label commands as executed or planned. Use stable relative links for run artifacts, UTC timestamps, and a run ID.
-
-Take every number in the report from this run's check output file or from a source with a section or page anchor; write no number before the script that produces it has run. When an earlier run's reading was corrected, say so in the report with the source that corrected it. Do not describe a ratio of two correlations as a share of anything.
-
-## Run storage
-
-When the project lives on a remote host, keep the independent run directory there as well as locally: after the checkpoint, copy the run directory to the project's dreaming directory, leave large snapshots and duplicated trees out, and compare SHA-256 of every copied file before reporting the run as saved. Checkpoint records match by stable ID and fingerprint; the locator is display-only, so a copy needs no path rewriting and the next run on either host can use it as predecessor.
 
 ## Memory handoff
 
