@@ -1,8 +1,8 @@
 ---
 name: research-dreaming
-description: Run an evidence-bounded research pass with incremental project-evidence review, optional caller-supplied literature, testable hypotheses, and reproducible handoff artifacts. Use for a bounded "dreaming" or evidence review pass over a research project's records, to audit a decision document or paper outline against the corpus, to pre-check a planned experiment or ablation before it runs, or to find finished results that memory has not indexed.
+description: Run an evidence-bounded research pass with incremental project-evidence review, literature evidence from the project's L2 literature layer or caller-supplied papers, testable hypotheses, and reproducible handoff artifacts. Use for a bounded "dreaming" or evidence review pass over a research project's records, to audit a decision document or paper outline against the corpus, to pre-check a planned experiment or ablation before it runs, or to find finished results that memory has not indexed.
 metadata:
-  version: 0.6.0
+  version: 0.7.0
   scope: cross-agent research workflow
   incremental-evidence: true
   literature-synthesis: true
@@ -40,11 +40,29 @@ Use the latest successful checkpoint named in the project handoff when its `proj
 
 Resolve local paths relative to `catalog.json` or supply absolute paths. Set `complete_inventory` to `true` after listing all in-scope sources, including unchanged items.
 
-## Optional literature mode
+## Literature evidence
 
-Activate literature synthesis only when the caller explicitly supplies papers, paper links, or a scoped literature corpus for this run. Otherwise, use project evidence and skip corpus discovery, paper search, and literature synthesis. An omitted corpus is a valid default.
+Literature mode is active when the project keeps an L2 literature layer (the canonical literature note with `### LIT-...` sections maintained through platform-core-ops research memory sync), or when the caller supplies papers, paper links, or a scoped literature corpus for this run. With neither, use project evidence only; that is a valid default.
 
-Include in-scope literature in the catalog. Enumerate files in a supplied directory individually and record unreadable sources as unresolved. Read supplied material for ideas, disagreements, and boundary conditions. A single paper can inform a hypothesis alongside project evidence. Cite pages or sections for every literature claim and record what each used paper contributes. Searching for additional papers requires separate explicit authorization. For authorized searches, use generic methodological queries, record them, and keep private project details local.
+Read the L2 note through the approved project reader. Catalog it per entry, not as one file, so the delta names the literature entries that changed:
+
+```text
+python scripts/literature_sources.py --l2 <literature.md> --prefix lit: > lit_sources.json
+```
+
+Append the printed array to `catalog.json` `sources`. Each entry's revision is the SHA-256 of its section, the same value research memory sync records as `protected_record_sha256`. These are revision sources, so the checkpoint cannot re-hash them: rerun the command before the checkpoint and rescan if any reviewed `lit:` revision moved. Catalog pending sync receipts (`pending_review` JSON in the project's pending directory) as files with a `lit-pending:` prefix. They are leads, not evidence.
+
+Grade every literature claim before it is used, and carry the grade into the evidence map and report:
+
+- `full_text_verified`: the L2 entry records verification against the full text, with a page or section anchor. It can support or contradict a hypothesis.
+- `bibliographic_only`: identifiers, title, abstract, or citation access without full-text verification. Bibliographic access alone does not establish the claim. Use it to motivate a question, never as its support.
+- `unresolved`: `pending_review` receipts, conflicting or duplicate-DOI groups, unknown sources. Cite as open only.
+
+Unknown fields stay absent; do not infer a verification status, year, or association from context. Several LIT entries or sources with the same DOI or PMID are one paper and count once. An L2 entry restates its paper: in the judgment ledger it is a `paraphrase` whose `origin_refs` give the DOI or PMID and the page or section; the paper is the primary.
+
+Include other in-scope literature in the catalog too. Enumerate files in a supplied directory individually and record unreadable sources as unresolved. Read supplied material for ideas, disagreements, and boundary conditions. A single paper can inform a hypothesis alongside project evidence. Cite pages or sections for every literature claim and record what each used paper contributes. Searching for additional papers requires separate explicit authorization. For authorized searches, use generic methodological queries, record them, and keep private project details local.
+
+Do not edit L2, submit a sync candidate, or change an entry's verification status. A paper found or re-read in this run goes into `LITERATURE_PROPOSALS.json` with its identifiers, the exact claim, page or section, grade, and the internal claim, GAP, or experiment it bears on, as input for the research memory sync review.
 
 ## Incremental evidence prepass
 
@@ -89,7 +107,7 @@ The ledger entry must include `judgment_id`, `scope`, `time_interval`, `claim`, 
 ## Decision rule and workflow
 
 1. Build an evidence map from relevant delta sources with identity, status, date, revision, exact claim, and section/page provenance. Separate observed, inferred, proposed, and unresolved claims. For any tuned quantity, record how it was selected: cross-fitted, or chosen on the scored data (`oracle`). Label oracle numbers wherever they are cited and do not compare them with cross-fitted ones.
-2. If literature mode is active, use connections in the supplied material to generate or refine a hypothesis.
+2. If literature mode is active, dream from the literature against internal evidence. Start from `lit:` entries added or changed in this delta, then entries whose association names a claim, GAP, or experiment touched by the delta. For each, look for: (a) a graded literature result that contradicts an internal (L3) judgment or result; (b) a limitation or scope condition in the paper that an internal claim exceeds; (c) a GAP with literature support but no planned or finished experiment; (d) a method or control the literature uses that the internal design lacks. Record each pairing with both anchors. A `bibliographic_only` pairing can propose the question; only `full_text_verified` literature or internal evidence can decide it.
 3. Choose one impactful, falsifiable question. Name the interpretation or action it could change and why it matters. When the question is whether a proposed experiment is worth running, first check on existing frozen per-target data whether its arms can differ at all: rank-correlate the arms' scores across targets. A correlation of about .9 or more means the contrast cannot be decisive whichever way it ends, and the design needs a different arm.
 4. Write a hypothesis and competing explanation, then define inputs, split/test unit, metric, uncertainty, falsifier, decision threshold, and the exact evidence needed. Write the threshold and reading rule before computing anything, and keep that file with the run.
 5. Decide whether to run a check: run only the smallest authorized, bounded check when (a) real, frozen, relevant evidence is accessible and (b) plausible differing outcomes would change the named interpretation or action. Do not force a runtime for a plan-only case.
@@ -111,7 +129,7 @@ Save successful stdout as `CHECKPOINT.json` when eligible. Include an ID only af
 
 ## Output contract
 
-Write `DREAM_REPORT.md`, `RESULT.json`, and `RUN.md`, plus `DELTA.json` for a successful scan, `CORRECTION_REVIEW.json` and `JUDGMENT_LEDGER.json` when targeted correction review runs, and `CHECKPOINT.json` when eligible. Include the named decision, sources with section or page anchors, competing predictions, executed check or deferred protocol, and acceptance criteria. Label commands as executed or planned. Use stable relative links for run artifacts, UTC timestamps, and a run ID.
+Write `DREAM_REPORT.md`, `RESULT.json`, and `RUN.md`, plus `DELTA.json` for a successful scan, `LITERATURE_PROPOSALS.json` when literature mode found new or corrected literature, `CORRECTION_REVIEW.json` and `JUDGMENT_LEDGER.json` when targeted correction review runs, and `CHECKPOINT.json` when eligible. Include the named decision, sources with section or page anchors, competing predictions, executed check or deferred protocol, and acceptance criteria. Label commands as executed or planned. Use stable relative links for run artifacts, UTC timestamps, and a run ID.
 
 Take every number in the report from this run's check output file or from a source with a section or page anchor; write no number before the script that produces it has run. When an earlier run's reading was corrected, say so in the report with the source that corrected it. Do not describe a ratio of two correlations as a share of anything.
 

@@ -1,6 +1,6 @@
 # 三省 · Sanxing
 
-Sanxing is a research-dreaming Skill for research agents. It revisits original evidence and adds literature-driven ideation only when the caller supplies papers or an explicitly scoped paper corpus. It runs the smallest check only when its result could change a stated judgment.
+Sanxing is a research-dreaming Skill for research agents. It revisits original evidence and develops hypotheses from literature evidence: the project's L2 literature layer or papers the caller supplies. It runs the smallest check only when its result could change a stated judgment.
 
 [中文版 README](README.md)
 
@@ -14,9 +14,9 @@ The name comes from Zengzi’s words in the first book of the *Analects*, 「吾
 
    Start from newly available original records. Check prior memories, summaries, and status claims. Keep the source, revision, and page or section anchor for important claims.
 
-2. **When papers are supplied, what new hypothesis emerges?**
+2. **What new hypothesis does the literature evidence suggest?**
 
-   Read papers only when the caller supplies papers, paper links, or a clearly scoped literature directory. Look for connections, tensions, and boundary conditions in those inputs. Turn a connection into a hypothesis with competing predictions and explicit inputs. Skip literature ideation when no literature is supplied.
+   Literature mode is on when the project keeps an L2 literature layer (the canonical `### LIT-...` note maintained by platform-core-ops research memory sync), or when the caller supplies papers, paper links, or a scoped literature directory. Each literature claim is graded first: `full_text_verified` can support or contradict a hypothesis, `bibliographic_only` can only raise a question, and `pending_review` receipts or conflicting entries are open leads. The agent then sets literature against internal (L3) judgments, looking for contradictions, scope limits an internal claim exceeds, GAPs with literature support but no experiment, and methods or controls the internal design lacks, and turns a pairing into a hypothesis with competing predictions and explicit inputs. With neither source, literature ideation is skipped.
 
 3. **What result would change my mind?**
 
@@ -33,7 +33,7 @@ Each caller provides a project identifier, scope, approved read-only project rec
 Put the repository somewhere your agent can read and give it the path to `SKILL.md`. Fill in the fields below and send the prompt to the agent. An example budget is 30 minutes for a single local CPU check. Use `none` for the previous checkpoint on your first pass.
 
 ```text
-First read <path_to_repo>/SKILL.md and follow research-dreaming 0.6.0.
+First read <path_to_repo>/SKILL.md and follow research-dreaming 0.7.0.
 The project is <project> and the scope is <scope>.
 Approved read-only project evidence is <approved_project_records>.
 Write results to the independent directory <output_dir>.
@@ -51,7 +51,7 @@ Write all reports, commands, hashes, and handoff material to the independent dir
 Do not train production models, access sealed test data, or update formal memory.
 ```
 
-To enable literature ideation, append “Use <paper files, paper links, or a scoped paper directory> to develop hypotheses for this pass, and cite pages or sections.” Searching for additional papers requires separate authorization.
+With an L2 literature layer no extra prompt is needed. To add papers, append “Use <paper files, paper links, or a scoped paper directory> to develop hypotheses for this pass, and cite pages or sections.” Searching for additional papers requires separate authorization. A pass never edits L2; new or corrected literature goes to `LITERATURE_PROPOSALS.json` for the research memory sync review.
 
 The caller may ask the agent to choose the topic. Do not carry a previous agent's hypothesis into a new pass as its question.
 
@@ -60,7 +60,7 @@ The caller may ask the agent to choose the topic. Do not carry a previous agent'
 1. Build `catalog.json` with stable IDs and a complete inventory for the agreed scope. When the project's artifact tree is in scope, enumerate it too and give notes and artifacts distinct ID prefixes such as `mem:` and `proj:`.
 2. Run the incremental scan and inspect added, changed, removed, and unchanged sources. Then run `scripts/unindexed_results.py` to find result folders added in this scan that no note names: the parts of the project tree that are ahead of memory.
 3. If new or revised handoff or session records are in scope, first locate correction signals and implicit renames, replacements, default changes, or scope changes, read surrounding context, and verify each candidate against original evidence with its time and scope. Start from the review brief. Key each distinct judgment by scope, time interval, and claim, and trace the prior judgment to the original receipt and supported current judgment. Write the single disposition in `JUDGMENT_LEDGER.json`. Classify source occurrences as `primary` or `paraphrase`; paraphrases must use actual `origin_refs` for primary source, event, result, revision, and locator identities. An explicit pending-to-resolved or open-to-closed transition is `REVISE` when the original receipt supports it. Use `CORRECTION_REVIEW.json` only for candidate IDs and coverage status. Repeated paraphrases are not independent evidence. A missing paraphrase link remains pending when no new change is asserted; a claimed intervening change that needs new primary evidence is `DEFER`. Exclude a source with a deferred judgment from `reviewed.json` and list the exact missing evidence. Independent complete sources may still advance.
-4. Read original evidence from added and changed sources. Inspect paper pages or sections only when literature inputs were supplied.
+4. Read original evidence from added and changed sources. In literature mode, start from the `lit:` entries added or changed in this scan, pair each with the internal judgments it bears on, and record its grade and page or section.
 5. Choose one falsifiable question that could affect a named judgment. Separate observed, inferred, proposed, and unresolved claims. When the question is whether a proposed experiment is worth running, first check on existing frozen per-target data whether its arms can differ at all: rank-correlate the arms' scores; about .9 or more means the contrast cannot be decisive. For every tuned quantity, record how it was selected, cross-fitted or on the scored data (`oracle`), and label oracle numbers when cited.
 6. Define competing predictions, inputs, split or replication unit, metric, uncertainty, falsifier, and threshold. Write the threshold and reading rule before computing anything.
 7. Decide whether to run the minimal check. If frozen evidence is missing, deliver the protocol with `PLAN_ONLY`.
@@ -83,7 +83,7 @@ Let the agent handle this step or run the bundled Python script yourself. This e
 }
 ```
 
-For a supplied directory, enumerate the in-scope papers individually in `sources`. Each `path` points to a file.
+With an L2 literature layer, run `python scripts/literature_sources.py --l2 <literature.md> --prefix lit: > lit_sources.json` to get one source per LIT entry and append the printed array to `sources`. Each revision is the section's SHA-256, the same value research memory sync records as `protected_record_sha256`. For a supplied directory, enumerate the in-scope papers individually in `sources`. Each `path` points to a file.
 
 Run the first scan from the repository root. The code blocks use Bash. In Windows PowerShell 5.1, use `| Set-Content -Encoding utf8 <output-path>` to write the JSON.
 
@@ -116,6 +116,7 @@ A successful pass usually contains the following files.
 - `RESULT.json` for machine-readable status, scope, hashes, and next steps
 - `RUN.md` for executed and planned commands
 - `DELTA.json` for the incremental scan
+- `LITERATURE_PROPOSALS.json` (created when literature mode finds new or corrected literature) for identifiers, claim, page or section, grade, and the internal claim it bears on, as input for the research memory sync review
 - `CORRECTION_REVIEW.json` (created when correction review runs) for correction candidates, source verification, and dispositions
 - `JUDGMENT_LEDGER.json` (created when correction review runs) for one disposition per scope/time/claim judgment, source roles, and paraphrase lineage
 - `CHECKPOINT.json` for the reviewed-source checkpoint
@@ -129,9 +130,11 @@ Suppose the question is whether a model component yields at least a 0.5% relativ
 
 ## Included files
 
-- [SKILL.md](SKILL.md) research workflow, version 0.6.0
+- [SKILL.md](SKILL.md) research workflow, version 0.7.0
 - [scripts/evidence_delta.py](scripts/evidence_delta.py) incremental evidence scan and checkpoint utility
 - [scripts/unindexed_results.py](scripts/unindexed_results.py) lists catalogued result folders that no note names
 - [scripts/trace_numbers.py](scripts/trace_numbers.py) traces a decision document's numbers to the corpus
+- [scripts/literature_sources.py](scripts/literature_sources.py) splits an L2 literature note into one catalog source per LIT entry
+- [scripts/test_scripts.py](scripts/test_scripts.py) self-check for the scripts
 - [README.md](README.md) Chinese documentation
 

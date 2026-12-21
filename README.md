@@ -1,6 +1,6 @@
 # 三省 · Sanxing
 
-面向研究型 Agent 的 research-dreaming Skill。它回看原始证据，并在调用者提供论文或明确的论文目录时，才加入文献发散。结果可能改变判断时执行最小检查。
+面向研究型 Agent 的 research-dreaming Skill。它回看原始证据，并以项目的 L2 文献层或调用者提供的论文为依据做文献发散。结果可能改变判断时执行最小检查。
 
 [English README](README.en.md)
 
@@ -14,9 +14,9 @@
 
    从新增的原始记录开始，核对旧记忆、摘要和状态判断，并保存来源、版本和页码或段落位置。
 
-2. **提供了论文时，能提出什么新假设？**
+2. **文献证据能提出什么新假设？**
 
-   只有调用者提供论文、论文链接或明确范围的论文目录时，才阅读这些材料。寻找其中的联系、张力和边界条件，再把联想收敛成假设、竞争预测和明确的验证输入。没有提供时跳过文献发散。
+   项目有 L2 文献层（platform-core-ops 研究记忆同步维护的 `### LIT-...` 规范文献笔记）时自动启用；调用者另外提供论文、论文链接或明确范围的论文目录时也启用。先给每条文献主张分级：`full_text_verified` 可以支持或反驳假设，`bibliographic_only` 只能提出问题，`pending_review` 回执和冲突条目只作为未决线索。再把文献和内部（L3）判断对照，寻找矛盾、被内部主张越过的适用边界、有文献支持却没有实验的 GAP，以及内部设计缺少的方法或对照，最后收敛成假设、竞争预测和明确的验证输入。两者都没有时跳过文献发散。
 
 3. **什么结果会让我改主意？**
 
@@ -33,7 +33,7 @@ Sanxing 适合需要核对旧总结、基于已有项目记录形成下一步研
 把仓库放到 Agent 能读取的位置，将下方提示中的 `SKILL.md` 换成文件的实际路径。预算可以填「最多 30 分钟，单次本地 CPU 检查」。首轮把检查点填为 `none`。
 
 ```text
-先读取 <path_to_repo>/SKILL.md，按 research-dreaming 0.6.0 执行。
+先读取 <path_to_repo>/SKILL.md，按 research-dreaming 0.7.0 执行。
 项目是 <project>，本轮范围是 <scope>。
 只读项目证据是 <approved_project_records>。
 结果写入独立目录 <output_dir>，预算是 <budget>。
@@ -50,14 +50,14 @@ Sanxing 适合需要核对旧总结、基于已有项目记录形成下一步研
 不要训练生产模型，不访问密封测试集，不更新正式记忆。
 ```
 
-要启用文献发散，可以在提示词末尾加一句「本轮请用 <论文文件、论文链接或指定论文目录> 发散假设，并记录引用页码或段落」。额外检索需要单独授权。
+项目有 L2 文献层时无需额外提示。要另外加入论文，可以在提示词末尾加一句「本轮请用 <论文文件、论文链接或指定论文目录> 发散假设，并记录引用页码或段落」。额外检索需要单独授权。本轮不改 L2，新发现的文献写进 `LITERATURE_PROPOSALS.json`，交给研究记忆同步流程审阅。
 
 ## 工作流程
 
 1. 建立 `catalog.json`，用稳定 ID 完整列出范围内来源。项目的产物目录也在范围内时，一并枚举，并与笔记使用不同的 ID 前缀（如 `mem:`、`proj:`）。
 2. 运行增量扫描，检查新增、修改、删除和未变化来源。再用 `scripts/unindexed_results.py` 找出本轮新增、却没有任何笔记提及的结果目录，这些是项目树领先于记忆的部分。
 3. 若有新增或修订的交接或会话记录，先定向找纠错、决策变更、重复提醒和隐含的改名、替换、默认值或范围变化，读取上下文并回到原始证据核对时间与范围。先写当前判断、验收标准、获准来源和需要追查的变化，沿着“旧判断 → 原始回执 → 当前支持的判断”记录证据。明确的 pending→resolved 或 open→closed 变化，在原始回执支持时处置为 `REVISE`。按范围、时间区间和主张建立唯一判断条目。`JUDGMENT_LEDGER.json` 是唯一的处置来源，在判断内部区分 `primary` 和 `paraphrase`，后者用实际 `origin_refs` 指向原始来源、事件、结果、版本和定位。`CORRECTION_REVIEW.json` 只记录候选的 `judgment_id` 和覆盖状态。同一判断的重复转述不重复计证。若转述来源链接待核但没有声称新变化，保留已有判断；若记录声称发生了需要新原始证据的中间变化，才处置为 `DEFER`。如果一个来源有任何判断为 `DEFER`，就不要把该来源 ID 放进 `reviewed.json`，同时列出缺失证据。其他独立且完整的来源仍可推进。
-4. 阅读新增或修改的原始证据。若调用者提供了论文，将相关论文的具体页码或段落纳入分析。
+4. 阅读新增或修改的原始证据。文献模式启用时，从本轮新增或修改的 `lit:` 条目出发，与内部判断逐一对照，记录文献分级和页码或段落。
 5. 选择一个能影响明确判断的可证伪问题，区分观察、推断、方案和未决事项。若问题是“某个拟议实验值不值得跑”，先在已有的冻结逐靶点数据上检查各臂能否区分：对臂间得分做秩相关，约 .9 以上说明无论结果如何该对比都不具判别力。任何调过的量都要记录其选择方式：跨折选择，还是在评分数据上选择（oracle）；引用 oracle 数值时须标明。
 6. 定义竞争预测、输入、数据划分或独立重复单位、指标、不确定性、反证条件和阈值。阈值和判读规则先写后算，并与运行目录放在一起。
 7. 决定是否执行最小检查。冻结证据不足时，输出 `PLAN_ONLY`。
@@ -80,7 +80,7 @@ Sanxing 适合需要核对旧总结、基于已有项目记录形成下一步研
 }
 ```
 
-若调用者提供了论文目录，在 `sources` 里逐个列出范围内的论文文件。每个 `path` 指向一个文件。
+项目有 L2 文献层时，用 `python scripts/literature_sources.py --l2 <literature.md> --prefix lit: > lit_sources.json` 按 LIT 条目生成来源，并把输出数组追加到 `sources`。每条的 revision 是该段落的 SHA-256，与研究记忆同步记录的 `protected_record_sha256` 一致。若调用者提供了论文目录，在 `sources` 里逐个列出范围内的论文文件。每个 `path` 指向一个文件。
 
 从仓库根目录运行首次扫描。以下代码使用 Bash。在 Windows PowerShell 5.1 里，用 `| Set-Content -Encoding utf8 <输出路径>` 写入 JSON。
 
@@ -113,6 +113,7 @@ python scripts/evidence_delta.py scan --catalog catalog.json --previous runs/fir
 - `RESULT.json` 记录机器可读状态、范围、哈希和下一步
 - `RUN.md` 记录执行过或计划执行的命令
 - `DELTA.json` 记录增量扫描结果
+- `LITERATURE_PROPOSALS.json`（文献模式发现新文献或需更正时生成）记录标识符、主张、页码或段落、分级和相关的内部主张，交给研究记忆同步审阅
 - `CORRECTION_REVIEW.json`（运行纠错回看时生成）记录纠错候选、原始证据核验和处置结果
 - `JUDGMENT_LEDGER.json`（运行纠错回看时生成）按判断记录范围、时间、主张、来源角色、来源链和唯一处置
 - `CHECKPOINT.json` 记录已审阅来源的检查点
@@ -126,8 +127,10 @@ python scripts/evidence_delta.py scan --catalog catalog.json --previous runs/fir
 
 ## 内容
 
-- [SKILL.md](SKILL.md) 研究流程，版本 0.6.0
+- [SKILL.md](SKILL.md) 研究流程，版本 0.7.0
 - [scripts/evidence_delta.py](scripts/evidence_delta.py) 增量证据扫描和检查点工具
 - [scripts/unindexed_results.py](scripts/unindexed_results.py) 找出已入清单但没有笔记提及的结果目录
 - [scripts/trace_numbers.py](scripts/trace_numbers.py) 把决策文档中的数值逐个追溯到语料
+- [scripts/literature_sources.py](scripts/literature_sources.py) 把 L2 文献笔记按 LIT 条目拆成清单来源
+- [scripts/test_scripts.py](scripts/test_scripts.py) 脚本自检
 - [README.en.md](README.en.md) English documentation
