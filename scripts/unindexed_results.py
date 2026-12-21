@@ -23,17 +23,21 @@ def main() -> int:
     ap.add_argument("--notes-prefix", default="mem:")
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
-    cat = json.loads(Path(a.catalog).read_text(encoding="utf-8"))
-    added = json.loads(Path(a.delta).read_text(encoding="utf-8"))["diff"]["added"]
-    by_id = {s["id"]: s for s in cat["sources"]}
-    notes = {sid: Path(s["path"]).read_text(encoding="utf-8", errors="replace")
-             for sid, s in by_id.items() if sid.startswith(a.notes_prefix) and "path" in s and Path(s["path"]).is_file()}
+    cat = json.loads(Path(a.catalog).read_text(encoding="utf-8-sig"))
+    added = json.loads(Path(a.delta).read_text(encoding="utf-8-sig"))["diff"]["added"]
+    root = Path(a.catalog).resolve().parent   # relative paths resolve as in evidence_delta.py
+    paths = {s["id"]: root / s["path"] for s in cat["sources"] if "path" in s}
+    missing = [sid for sid, path in paths.items() if sid.startswith(a.notes_prefix) and not path.is_file()]
+    if missing:
+        raise SystemExit(f"unindexed_results: note sources not found: {missing[:5]}")
+    notes = {sid: path.read_text(encoding="utf-8", errors="replace")
+             for sid, path in paths.items() if sid.startswith(a.notes_prefix)}
     found = {}
     for sid in added:
-        s = by_id.get(sid)
-        if not s or "path" not in s or not RESULT_NAME.search(Path(s["path"]).name):
+        path = paths.get(sid)
+        if path is None or not RESULT_NAME.search(path.name):
             continue
-        folder = Path(s["path"]).parent.name
+        folder = path.parent.name
         found.setdefault(folder, []).append(sid)
     rows = []
     for folder, ids in sorted(found.items()):
