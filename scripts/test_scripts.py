@@ -145,6 +145,53 @@ def test_literature_discovery(tmp: Path) -> None:
     assert done.returncode == 2 and "duplicate" in done.stderr and not done.stdout, done
 
 
+def test_resurface_backlog(tmp: Path) -> None:
+    def scan(added: list, changed: list, unchanged: list) -> None:
+        diff = {"added": {i: {} for i in added}, "changed": {i: {} for i in changed}, "removed": {}, "unchanged": {i: {} for i in unchanged}}
+        (tmp / "DELTA.json").write_text(json.dumps({"project": "p", "scope": "s", "diff": diff}), encoding="utf-8")
+
+    def draw(*extra: str) -> dict:
+        return json.loads(run("resurface.py", "--delta", "DELTA.json", "--prefix", "mem:", "--backlog", "2", *extra, cwd=tmp))
+
+    scan(["mem:a1", "mem:a2"], ["mem:c1"], [])
+    first = draw()
+    assert first["backlog_selected"][0] == "mem:c1" and len(first["backlog_selected"]) == 2, first   # changed first
+    (tmp / "R.json").write_text(json.dumps(first), encoding="utf-8")
+    scan(["mem:a9", "mem:a1", "mem:a2"], [], ["mem:c1"])                   # c1 was accepted, a9 is new
+    second = draw("--previous", "R.json")
+    assert sorted(second["backlog_selected"]) == ["mem:a1", "mem:a2"], second   # oldest backlog before newer
+    assert "mem:c1" not in second["pending_since"] and second["pending_since"]["mem:a9"] == 2, second
+
+
+def test_check_candidates(tmp: Path) -> None:
+    ids = ["mem:new", "mem:a", "mem:b", "lit:L1", "lit:L2"]
+    (tmp / "catalog.json").write_text(json.dumps({"sources": [{"id": i, "revision": "1"} for i in ids]}), encoding="utf-8")
+    good = [{"id": "D1", "claim": "x", "sources": ["mem:new", "mem:a"], "status": "keep", "rank": 1, "against": "y"},
+            {"id": "D2", "claim": "x", "sources": ["mem:new", "lit:L1"], "status": "keep", "rank": 2, "against": "y"},
+            {"id": "D3", "claim": "x", "sources": ["mem:b", "lit:L2"], "status": "park", "reason": "y", "wake_condition": "z"},
+            {"id": "D4", "claim": "x", "sources": ["mem:new"], "status": "drop", "reason": "y"},
+            {"id": "P0", "claim": "x", "sources": ["mem:a"], "status": "park", "reason": "y", "wake_condition": "z", "carried": True}]
+
+    def check(rows: object, message: str = "") -> None:
+        (tmp / "C.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+        done = subprocess.run([sys.executable, str(HERE / "check_candidates.py"), "--candidates", "C.json", "--catalog", "catalog.json"],
+                              cwd=tmp, capture_output=True, text=True)
+        assert (done.returncode == 0) == (not message) and message in done.stdout, (message, done.stdout, done.stderr)
+
+    check(good)
+    check({"run_id": "r", "candidates": good})                             # the object form is accepted too
+    bad = lambda i, **change: [dict(c, **change) if n == i else c for n, c in enumerate(good)]
+    check(bad(0, sources=[]), "D1: sources must list")
+    check(bad(0, sources=["mem:zzz"]), "not in the catalog")
+    check(bad(0, against=""), "D1: keep needs against")
+    check(bad(1, rank=3), "ranks must be 1..2")
+    check(bad(2, wake_condition=None), "D3: park needs wake_condition")
+    check(bad(2, sources=["mem:b", "mem:new"]), "fewer than two new candidates cite")
+    same = [dict(c, sources=["mem:new", "lit:L1"]) for c in good[:4]]
+    check(same, "all 4 new candidates cite")
+    check([dict(good[3], id=f"D{i}", sources=["mem:a", "lit:L1"] if i % 2 else ["mem:b", "lit:L2"]) for i in range(11)], "11 new candidates")
+
+
 def test_checkpoint_ledger(tmp: Path) -> None:
     sources = [{"id": "mem:a", "revision": "1"}, {"id": "mem:b", "revision": "1"}]
     (tmp / "catalog.json").write_text(json.dumps({"project": "p", "scope": "s", "complete_inventory": True, "sources": sources}), encoding="utf-8")
@@ -199,7 +246,7 @@ def test_literature_sources(tmp: Path) -> None:
 
 
 if __name__ == "__main__":
-    for test in (test_trace_numbers, test_trace_values, test_unindexed_results, test_unindexed_names, test_resurface,
+    for test in (test_trace_numbers, test_trace_values, test_unindexed_results, test_unindexed_names, test_resurface, test_resurface_backlog, test_check_candidates,
                  test_checkpoint_ledger, test_literature_sources, test_literature_discovery):
         with tempfile.TemporaryDirectory() as d:
             test(Path(d))
