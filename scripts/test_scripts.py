@@ -121,7 +121,28 @@ def test_resurface(tmp: Path) -> None:
     (tmp / "R.json").write_text(json.dumps(first), encoding="utf-8")
     scan([], [*notes, "mem:new", "proj:x"])
     seen = first["selected"] + draw("--previous", "R.json")["selected"] + draw("--previous", "R.json")["selected"]
+    both = json.loads(run("resurface.py", "--delta", "DELTA.json", "--prefix", "mem:", "--prefix", "proj:", "--count", "2", cwd=tmp))
+    assert len(both["selected"]) == 3 and "proj:x" in both["selected"], both   # the count is per prefix
     assert sorted(seen) == notes, seen                                     # all notes once before any repeat, or mem:new
+
+
+def test_literature_discovery(tmp: Path) -> None:
+    notes = tmp / "notes"
+    (notes / "sub").mkdir(parents=True)
+    (notes / ".trash").mkdir()
+    (notes / "a.md").write_text("mentions LIT-A and `### LIT-X` inline\n", encoding="utf-8")
+    (notes / "bad.md").write_bytes(b"\xff not utf-8, not literature\n")
+    find = ("literature_sources.py", "--notes", "notes")
+    assert json.loads(run(*find, cwd=tmp)) == []                           # no layer is a normal outcome
+    l2 = "### LIT-A\n- evidence_grade: bibliographic_only\n\n### LIT-B\n- doi: 10.1/b\n"
+    for folder in ("sub", ".trash"):
+        (notes / folder / "文献总账.md").write_text(l2, encoding="utf-8")
+    rows = json.loads(run(*find, cwd=tmp))
+    assert [(r["id"], r["note"], r.get("grade")) for r in rows] == [("lit:LIT-A", "sub/文献总账.md", "bibliographic_only"),
+                                                                   ("lit:LIT-B", "sub/文献总账.md", None)], rows
+    (notes / "copy.md").write_text(l2, encoding="utf-8")                   # two notes claim one ID: the caller must decide
+    done = subprocess.run([sys.executable, str(HERE / find[0]), *find[1:]], cwd=tmp, capture_output=True, text=True)
+    assert done.returncode == 2 and "duplicate" in done.stderr and not done.stdout, done
 
 
 def test_checkpoint_ledger(tmp: Path) -> None:
@@ -179,7 +200,7 @@ def test_literature_sources(tmp: Path) -> None:
 
 if __name__ == "__main__":
     for test in (test_trace_numbers, test_trace_values, test_unindexed_results, test_unindexed_names, test_resurface,
-                 test_checkpoint_ledger, test_literature_sources):
+                 test_checkpoint_ledger, test_literature_sources, test_literature_discovery):
         with tempfile.TemporaryDirectory() as d:
             test(Path(d))
     print("ok")

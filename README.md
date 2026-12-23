@@ -33,7 +33,7 @@ Sanxing 适合需要核对旧总结、基于已有项目记录形成下一步研
 把仓库放到 Agent 能读取的位置，将下方提示中的 `SKILL.md` 换成文件的实际路径。预算可以填「最多 30 分钟，单次本地 CPU 检查」。首轮把检查点填为 `none`。
 
 ```text
-先读取 <path_to_repo>/SKILL.md，按 research-dreaming 0.8.0 执行。
+先读取 <path_to_repo>/SKILL.md，按 research-dreaming 0.8.1 执行。
 项目是 <project>，本轮范围是 <scope>。
 只读项目证据是 <approved_project_records>。
 结果写入独立目录 <output_dir>，预算是 <budget>。
@@ -52,7 +52,7 @@ Sanxing 适合需要核对旧总结、基于已有项目记录形成下一步研
 不要训练生产模型，不访问密封测试集，不更新正式记忆。
 ```
 
-项目有 L2 文献层时无需额外提示。要另外加入论文，可以在提示词末尾加一句「本轮请用 <论文文件、论文链接或指定论文目录> 发散假设，并记录引用页码或段落」。额外检索需要单独授权。本轮不改 L2，新发现的文献写进 `LITERATURE_PROPOSALS.json`，交给研究记忆同步流程审阅。
+每轮都会自动检查项目记忆里有没有 L2 文献层，有条目就加入做梦，无需额外提示；没有就跳过，并在 `RESULT.json` 记录检查结果。要另外加入论文，可以在提示词末尾加一句「本轮请用 <论文文件、论文链接或指定论文目录> 发散假设，并记录引用页码或段落」。额外检索需要单独授权。本轮不改 L2，新发现的文献写进 `LITERATURE_PROPOSALS.json`，交给研究记忆同步流程审阅。
 
 ## 工作流程
 
@@ -60,7 +60,7 @@ Sanxing 适合需要核对旧总结、基于已有项目记录形成下一步研
 2. 运行增量扫描，检查新增、修改、删除和未变化来源。再用 `scripts/unindexed_results.py` 找出本轮新增、却没有任何笔记提及的结果目录，这些是项目树领先于记忆的部分。
 3. 若有新增或修订的交接或会话记录，先定向找纠错、决策变更、重复提醒和隐含的改名、替换、默认值或范围变化，读取上下文并回到原始证据核对时间与范围。先写当前判断、验收标准、获准来源和需要追查的变化，沿着“旧判断 → 原始回执 → 当前支持的判断”记录证据。明确的 pending→resolved 或 open→closed 变化，在原始回执支持时处置为 `REVISE`。按范围、时间区间和主张建立唯一判断条目。`JUDGMENT_LEDGER.json` 是唯一的处置来源，在判断内部区分 `primary` 和 `paraphrase`，后者用实际 `origin_refs` 指向原始来源、事件、结果、版本和定位。`CORRECTION_REVIEW.json` 只记录候选的 `judgment_id` 和覆盖状态。同一判断的重复转述不重复计证。若转述来源链接待核但没有声称新变化，保留已有判断；若记录声称发生了需要新原始证据的中间变化，才处置为 `DEFER`。如果一个来源有任何判断为 `DEFER`，就不要把该来源 ID 放进 `reviewed.json`，同时列出缺失证据。其他独立且完整的来源仍可推进。
 4. 阅读新增或修改的原始证据。文献模式启用时，从本轮新增或修改的 `lit:` 条目出发，与内部判断逐一对照，记录文献分级和页码或段落。
-5. 用 `scripts/resurface.py` 轮换抽取几条最久没看的未变化来源并重读，增量为空时也照做。然后分两段：**做梦**时把新证据、旧材料和文献放在一起，写出 5–10 个候选，只需一句主张和触发来源，全部标为 `proposed`；**醒来**时回到原始证据逐个判断，通过的都 `keep` 并排序供复审，尚不可检验的 `park` 并写明唤醒条件，被否定或重复的 `drop`。下一轮先检查上轮 `park` 的候选。区分观察、推断、方案和未决事项。若问题是“某个拟议实验值不值得跑”，先在已有的冻结逐靶点数据上检查该对比能否达到决策阈值：看各臂的逐靶点配对差值，由差值的离散程度和独立单位数估算最小可检出效应。若它大于阈值，或各臂输出几乎相同，就需要更多单位或换一个臂。臂间得分高度相关不是放弃对比的理由，它通常只反映靶点难度相同，反而让配对比较更灵敏；只有终点仅取决于排序时才用秩相关判断。任何调过的量都要记录其选择方式：跨折选择，还是在评分数据上选择（oracle）；引用 oracle 数值时须标明。
+5. 用 `scripts/resurface.py` 轮换抽取几条最久没看的未变化来源并重读（笔记和文献各抽一份），增量为空时也照做。然后分两段：**做梦**时把新证据、旧材料和文献放在一起，写出 5–10 个候选，只需一句主张和触发来源，全部标为 `proposed`；**醒来**时回到原始证据逐个判断，通过的都 `keep` 并排序供复审，尚不可检验的 `park` 并写明唤醒条件（只靠 `bibliographic_only` 文献支持的也先 `park`，等全文核验），被否定或重复的 `drop`。下一轮先检查上轮 `park` 的候选。区分观察、推断、方案和未决事项。若问题是“某个拟议实验值不值得跑”，先在已有的冻结逐靶点数据上检查该对比能否达到决策阈值：看各臂的逐靶点配对差值，由差值的离散程度和独立单位数估算最小可检出效应。若它大于阈值，或各臂输出几乎相同，就需要更多单位或换一个臂。臂间得分高度相关不是放弃对比的理由，它通常只反映靶点难度相同，反而让配对比较更灵敏；只有终点仅取决于排序时才用秩相关判断。任何调过的量都要记录其选择方式：跨折选择，还是在评分数据上选择（oracle）；引用 oracle 数值时须标明。
 6. 为每个保留的候选定义竞争预测、输入、数据划分或独立重复单位、指标、不确定性、反证条件和阈值。阈值和判读规则先写后算，并与运行目录放在一起。
 7. 按排序在预算内决定是否执行最小检查，并报告跑过的全部检查，包括无效结果。冻结证据不足时，输出 `PLAN_ONLY`。
 8. 保存报告、机器可读结果、精确命令、哈希、日志和交接信息。重试时复用已保存的交接负载，不要求模型分析逐字相同。
@@ -82,7 +82,7 @@ Sanxing 适合需要核对旧总结、基于已有项目记录形成下一步研
 }
 ```
 
-项目有 L2 文献层时，用 `python scripts/literature_sources.py --l2 <literature.md> --prefix lit: > lit_sources.json` 按 LIT 条目生成来源，并把输出数组追加到 `sources`。每条的 revision 是该段落的 SHA-256，与研究记忆同步记录的 `protected_record_sha256` 一致。若调用者提供了论文目录，在 `sources` 里逐个列出范围内的论文文件。每个 `path` 指向一个文件。
+用 `python scripts/literature_sources.py --notes <项目笔记目录> --prefix lit: > lit_sources.json` 查找 L2 文献层并按 LIT 条目生成来源。它按内容识别，不依赖文件名；没有文献层时输出 `[]`。请给单个项目的目录，不要给多个项目共用的笔记根目录。已知文件时可改用 `--l2 <literature.md>`。把输出数组追加到 `sources`。每条的 revision 是该段落的 SHA-256，与研究记忆同步记录的 `protected_record_sha256` 一致。若调用者提供了论文目录，在 `sources` 里逐个列出范围内的论文文件。每个 `path` 指向一个文件。
 
 从仓库根目录运行首次扫描。以下代码使用 Bash。在 Windows PowerShell 5.1 里，用 `| Set-Content -Encoding utf8 <输出路径>` 写入 JSON。
 
@@ -133,11 +133,11 @@ python scripts/evidence_delta.py scan --catalog catalog.json --previous runs/fir
 
 ## 内容
 
-- [SKILL.md](SKILL.md) 研究流程，版本 0.8.0
+- [SKILL.md](SKILL.md) 研究流程，版本 0.8.1
 - [scripts/evidence_delta.py](scripts/evidence_delta.py) 增量证据扫描和检查点工具
 - [scripts/unindexed_results.py](scripts/unindexed_results.py) 找出已入清单但没有笔记提及的结果目录
 - [scripts/resurface.py](scripts/resurface.py) 轮换抽取未变化的旧来源供重读
 - [scripts/trace_numbers.py](scripts/trace_numbers.py) 把决策文档中的百分数和两位以上小数追溯到语料
-- [scripts/literature_sources.py](scripts/literature_sources.py) 把 L2 文献笔记按 LIT 条目拆成清单来源
+- [scripts/literature_sources.py](scripts/literature_sources.py) 自动查找 L2 文献层并按 LIT 条目拆成清单来源
 - [scripts/test_scripts.py](scripts/test_scripts.py) 脚本自检
 - [README.en.md](README.en.md) English documentation

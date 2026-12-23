@@ -6,7 +6,8 @@ A source counts as looked at when it was picked here or was added or changed in 
 
 Usage:
   python scripts/resurface.py --delta <DELTA.json> [--previous <last RESURFACED.json>]
-                              [--prefix mem: --prefix lit:] [--count 6] > RESURFACED.json
+                              [--prefix mem: --prefix lit:] [--count 4] > RESURFACED.json
+--count applies to each prefix, so a large notes folder cannot crowd out the literature entries.
 Pass the previous run's RESURFACED.json, otherwise the rotation starts over.
 """
 import argparse
@@ -25,14 +26,14 @@ def pick(raw: bytes, previous: dict | None, prefixes: tuple[str, ...], count: in
             raise ValueError("previous RESURFACED.json is for another project or scope")
         last_seen, run = dict(previous["last_seen"]), previous["run"] + 1
     seed = hashlib.sha256(raw).hexdigest()
-    pool = [sid for sid in diff["unchanged"] if sid.startswith(prefixes)]
-    pool.sort(key=lambda sid: (last_seen.get(sid, 0), hashlib.sha256(f"{seed}\0{sid}".encode()).hexdigest()))
-    selected = pool[:count]
+    order = sorted(diff["unchanged"], key=lambda sid: (last_seen.get(sid, 0), hashlib.sha256(f"{seed}\0{sid}".encode()).hexdigest()))
+    pools = {prefix: [sid for sid in order if sid.startswith(prefix)] for prefix in prefixes}
+    selected = list(dict.fromkeys(sid for pool in pools.values() for sid in pool[:count]))
     for sid in (*selected, *diff["added"], *diff["changed"]):
         last_seen[sid] = run
     for sid in diff["removed"]:
         last_seen.pop(sid, None)
-    return {"project": project, "scope": scope, "run": run, "seed": seed, "pool_size": len(pool),
+    return {"project": project, "scope": scope, "run": run, "seed": seed, "pool_size": {prefix: len(pool) for prefix, pool in pools.items()},
             "selected": selected, "last_seen": last_seen}
 
 
@@ -41,7 +42,7 @@ def main() -> int:
     ap.add_argument("--delta", required=True)
     ap.add_argument("--previous")
     ap.add_argument("--prefix", action="append", help="ID prefix to draw from; repeatable (default: every source)")
-    ap.add_argument("--count", type=int, default=6)
+    ap.add_argument("--count", type=int, default=4, help="sources to pick per prefix")
     a = ap.parse_args()
     try:
         if a.count < 1:

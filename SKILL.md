@@ -2,7 +2,7 @@
 name: research-dreaming
 description: Run an evidence-bounded research pass with incremental project-evidence review, literature evidence from the project's L2 literature layer or caller-supplied papers, testable hypotheses, and reproducible handoff artifacts. Use for a bounded "dreaming" or evidence review pass over a research project's records, to audit a decision document or paper outline against the corpus, to pre-check a planned experiment or ablation before it runs, or to find finished results that memory has not indexed.
 metadata:
-  version: 0.8.0
+  version: 0.8.1
   scope: cross-agent research workflow
   incremental-evidence: true
   literature-synthesis: true
@@ -42,17 +42,17 @@ Resolve local paths relative to `catalog.json` or supply absolute paths. Set `co
 
 ## Literature evidence
 
-Literature mode is active when the project keeps an L2 literature layer (the canonical literature note with `### LIT-...` sections maintained through platform-core-ops research memory sync), or when the caller supplies papers, paper links, or a scoped literature corpus for this run. With neither, use project evidence only; that is a valid default.
+In every run check whether the project memory has an L2 literature layer: the canonical note with `### LIT-...` sections maintained through platform-core-ops research memory sync. The caller does not have to mention it. Literature mode is active when that layer has entries, or when the caller supplies papers, paper links, or a scoped literature corpus for this run. With neither, use project evidence only; that is a valid default. Record in `RESULT.json` `literature`: whether a layer was found, the note, the number of entries, and the count per grade, so that a skipped check is visible.
 
-Read the L2 note through the approved project reader. Catalog it per entry, not as one file, so the delta names the literature entries that changed:
+The layer has no fixed file name. Find it by content in the project's own notes folder, which must be inside the approved read-only sources, and run the command on the host that holds the notes. If the notes are reachable only through a reader, search it for `### LIT-`, save the note's exact bytes in the run directory, and use `--l2 <file>`. Catalog the layer per entry, and do not also list its note as a `mem:` source, so the delta names the literature entries that changed:
 
 ```text
-python scripts/literature_sources.py --l2 <literature.md> --prefix lit: > lit_sources.json
+python scripts/literature_sources.py --notes <project_notes_folder> --prefix lit: > lit_sources.json
 ```
 
 Append the printed array to `catalog.json` `sources`. Each entry's revision is the SHA-256 of its section, the same value research memory sync records as `protected_record_sha256`. These are revision sources, so the checkpoint cannot re-hash them: rerun the command before the checkpoint and rescan if any reviewed `lit:` revision moved. Catalog pending sync receipts (`pending_review` JSON in the project's pending directory) as files with a `lit-pending:` prefix. They are leads, not evidence.
 
-Grade every literature claim before it is used, and carry the grade into the evidence map and report:
+Grade every literature claim before it is used, and carry the grade into the evidence map and report. Take the grade from the entry's `evidence_grade` field. An entry without that field is `bibliographic_only`:
 
 - `full_text_verified`: the L2 entry records verification against the full text, with a page or section anchor. It can support or contradict a hypothesis.
 - `bibliographic_only`: identifiers, title, abstract, or citation access without full-text verification. Bibliographic access alone does not establish the claim. Use it to motivate a question, never as its support.
@@ -86,7 +86,7 @@ The delta shows only what is new. In every run also re-read a few unchanged sour
 python scripts/resurface.py --delta <DELTA.json> [--previous <last RESURFACED.json>] --prefix mem: --prefix lit: > RESURFACED.json
 ```
 
-Name the prefixes that hold notes and literature, not bulk artifacts. The script takes the sources looked at longest ago and seeds ties from the delta, so the pick is reproducible. Read every selected source, even when the delta is larger than the budget. You may add up to three more by judgment: a negative result, an abandoned direction, or a source from a different experiment or dataset than the delta. Record those in `RESULT.json` as `resurfaced_by_choice`, each with its reason. On a first run nothing is unchanged and the pick is empty.
+Name the prefixes that hold notes and literature, not bulk artifacts. The script takes up to four sources per prefix, those looked at longest ago, and seeds ties from the delta, so the pick is reproducible. Read every selected source, even when the delta is larger than the budget. You may add up to three more by judgment: a negative result, an abandoned direction, or a source from a different experiment or dataset than the delta. Record those in `RESULT.json` as `resurfaced_by_choice`, each with its reason. On a first run nothing is unchanged and the pick is empty.
 
 Resurfaced sources are unchanged, so they never enter `reviewed.json`. If one shows that an old judgment is wrong, write a ledger entry for it. If settling it needs evidence that is missing, also park a candidate with a wake condition: an unchanged source does not return in the next delta on its own.
 
@@ -119,11 +119,11 @@ The ledger entry must include `judgment_id`, `scope`, `time_interval`, `claim`, 
 ## Decision rule and workflow
 
 1. Build an evidence map from relevant delta sources with identity, status, date, revision, exact claim, and section/page provenance. Separate observed, inferred, proposed, and unresolved claims. For any tuned quantity, record how it was selected: cross-fitted, or chosen on the scored data (`oracle`). Label oracle numbers wherever they are cited and do not compare them with cross-fitted ones.
-2. If literature mode is active, dream from the literature against internal evidence. Start from `lit:` entries added or changed in this delta, then entries whose association names a claim, GAP, or experiment touched by the delta. For each, look for: (a) a graded literature result that contradicts an internal (L3) judgment or result; (b) a limitation or scope condition in the paper that an internal claim exceeds; (c) a GAP with literature support but no planned or finished experiment; (d) a method or control the literature uses that the internal design lacks. Record each pairing with both anchors. A `bibliographic_only` pairing can propose the question; only `full_text_verified` literature or internal evidence can decide it.
-3. Dream: write 5 to 10 candidates to `DREAM_CANDIDATES.json` before judging any of them. Combine delta sources, resurfaced sources, and literature pairings, and let at least two candidates join a new source with an old one when both exist. Each needs only a one-sentence claim and the source IDs that prompted it. Speculation is welcome here: every candidate is `proposed`, and none is evidence or a finding. Do not invent sources or numbers. Fewer than 5 is fine when the material is thin; say so instead of padding.
+2. If literature mode is active, dream from the literature against internal evidence. Start from `lit:` entries added or changed in this delta, then entries whose `association` names a claim, GAP, or experiment touched by the delta, then the resurfaced `lit:` entries. The `association` field links the internal notes an entry bears on; read those notes with it. For each, look for: (a) a graded literature result that contradicts an internal (L3) judgment or result; (b) a limitation or scope condition in the paper that an internal claim exceeds; (c) a GAP with literature support but no planned or finished experiment; (d) a method or control the literature uses that the internal design lacks. Record each pairing with both anchors. A `bibliographic_only` pairing can propose the question; only `full_text_verified` literature or internal evidence can decide it.
+3. Dream: write 5 to 10 candidates to `DREAM_CANDIDATES.json` before judging any of them. Combine delta sources, resurfaced sources, and literature pairings, and let at least two candidates join a new source with an old one when both exist. When literature mode is active, let at least two join a literature entry with an internal judgment or result; any grade may prompt a dream. Each needs only a one-sentence claim and the source IDs that prompted it. Speculation is welcome here: every candidate is `proposed`, and none is evidence or a finding. Do not invent sources or numbers. Fewer than 5 is fine when the material is thin; say so instead of padding.
 4. Wake: judge every candidate against the original evidence and give it one status.
    - `keep`: falsifiable, anchored in evidence that was re-read, and able to change a named interpretation or action. Keep every candidate that passes and rank them by how much the answer would matter; there is no quota. The caller reviews the kept list, so state for each the strongest reason against it.
-   - `park`: interesting but not yet testable. Record the reason and a concrete wake condition, such as "donor-level data available".
+   - `park`: interesting but not yet testable. Record the reason and a concrete wake condition, such as "donor-level data available". A candidate that rests only on `bibliographic_only` literature is parked until the full text is verified; list that paper and the passage to check in `LITERATURE_PROPOSALS.json`. It can be kept when internal evidence anchors it and the literature only prompted the question.
    - `drop`: contradicted, already answered, or a repeat. Record the reason and the source or earlier candidate.
 
    At the start of the next run read the previous `DREAM_CANDIDATES.json`, carry parked candidates forward, and judge again those whose wake condition is met. Each entry has `id`, `claim`, `sources`, `status`, `reason`, `rank` when kept, and `wake_condition` when parked. Carried candidates do not count toward the 5 to 10.

@@ -33,7 +33,7 @@ Each caller provides a project identifier, scope, approved read-only project rec
 Put the repository somewhere your agent can read and give it the path to `SKILL.md`. Fill in the fields below and send the prompt to the agent. An example budget is 30 minutes for a single local CPU check. Use `none` for the previous checkpoint on your first pass.
 
 ```text
-First read <path_to_repo>/SKILL.md and follow research-dreaming 0.8.0.
+First read <path_to_repo>/SKILL.md and follow research-dreaming 0.8.1.
 The project is <project> and the scope is <scope>.
 Approved read-only project evidence is <approved_project_records>.
 Write results to the independent directory <output_dir>.
@@ -53,7 +53,7 @@ Write all reports, commands, hashes, and handoff material to the independent dir
 Do not train production models, access sealed test data, or update formal memory.
 ```
 
-With an L2 literature layer no extra prompt is needed. To add papers, append “Use <paper files, paper links, or a scoped paper directory> to develop hypotheses for this pass, and cite pages or sections.” Searching for additional papers requires separate authorization. A pass never edits L2; new or corrected literature goes to `LITERATURE_PROPOSALS.json` for the research memory sync review.
+Every pass checks whether the project memory has an L2 literature layer and dreams from it when it has entries. No extra prompt is needed. Without one the step is skipped, and `RESULT.json` records the check. To add papers, append “Use <paper files, paper links, or a scoped paper directory> to develop hypotheses for this pass, and cite pages or sections.” Searching for additional papers requires separate authorization. A pass never edits L2; new or corrected literature goes to `LITERATURE_PROPOSALS.json` for the research memory sync review.
 
 The caller may ask the agent to choose the topic. Do not adopt a previous agent's hypothesis as this pass's question. Parked candidates are only leads: judge them again when their wake condition is met. Keep `RESURFACED.json` and `DREAM_CANDIDATES.json` next to the checkpoint, because the next pass reads them.
 
@@ -63,7 +63,7 @@ The caller may ask the agent to choose the topic. Do not adopt a previous agent'
 2. Run the incremental scan and inspect added, changed, removed, and unchanged sources. Then run `scripts/unindexed_results.py` to find result folders added in this scan that no note names: the parts of the project tree that are ahead of memory.
 3. If new or revised handoff or session records are in scope, first locate correction signals and implicit renames, replacements, default changes, or scope changes, read surrounding context, and verify each candidate against original evidence with its time and scope. Start from the review brief. Key each distinct judgment by scope, time interval, and claim, and trace the prior judgment to the original receipt and supported current judgment. Write the single disposition in `JUDGMENT_LEDGER.json`. Classify source occurrences as `primary` or `paraphrase`; paraphrases must use actual `origin_refs` for primary source, event, result, revision, and locator identities. An explicit pending-to-resolved or open-to-closed transition is `REVISE` when the original receipt supports it. Use `CORRECTION_REVIEW.json` only for candidate IDs and coverage status. Repeated paraphrases are not independent evidence. A missing paraphrase link remains pending when no new change is asserted; a claimed intervening change that needs new primary evidence is `DEFER`. Exclude a source with a deferred judgment from `reviewed.json` and list the exact missing evidence. Independent complete sources may still advance.
 4. Read original evidence from added and changed sources. In literature mode, start from the `lit:` entries added or changed in this scan, pair each with the internal judgments it bears on, and record its grade and page or section.
-5. Run `scripts/resurface.py` to pick the unchanged sources looked at longest ago and re-read them, even when the delta is empty. Then work in two stages. **Dream**: combine new evidence, old material, and literature into 5 to 10 candidates, each just a claim and its prompting sources, all `proposed`. **Wake**: judge each against original evidence. `keep` and rank all that pass for the caller's review, `park` what is not yet testable with a wake condition, and `drop` what is contradicted or repeated. The next pass first checks the parked candidates. Separate observed, inferred, proposed, and unresolved claims. When the question is whether a proposed experiment is worth running, first check on existing frozen per-target data whether the contrast can reach the decision threshold: the spread of the paired per-target differences and the number of independent units give the smallest detectable effect. If that exceeds the threshold, or the arms' outputs are practically identical, use more units or a different arm. High correlation between arms is not a reason to drop the contrast: it usually reflects shared target difficulty and makes a paired comparison more sensitive. Use rank correlation only when the endpoint depends on the ranking alone. For every tuned quantity, record how it was selected, cross-fitted or on the scored data (`oracle`), and label oracle numbers when cited.
+5. Run `scripts/resurface.py` to pick the unchanged sources looked at longest ago, notes and literature separately, and re-read them, even when the delta is empty. Then work in two stages. **Dream**: combine new evidence, old material, and literature into 5 to 10 candidates, each just a claim and its prompting sources, all `proposed`. **Wake**: judge each against original evidence. `keep` and rank all that pass for the caller's review, `park` what is not yet testable with a wake condition (including anything that rests only on `bibliographic_only` literature, until the full text is verified), and `drop` what is contradicted or repeated. The next pass first checks the parked candidates. Separate observed, inferred, proposed, and unresolved claims. When the question is whether a proposed experiment is worth running, first check on existing frozen per-target data whether the contrast can reach the decision threshold: the spread of the paired per-target differences and the number of independent units give the smallest detectable effect. If that exceeds the threshold, or the arms' outputs are practically identical, use more units or a different arm. High correlation between arms is not a reason to drop the contrast: it usually reflects shared target difficulty and makes a paired comparison more sensitive. Use rank correlation only when the endpoint depends on the ranking alone. For every tuned quantity, record how it was selected, cross-fitted or on the scored data (`oracle`), and label oracle numbers when cited.
 6. For each kept candidate, define competing predictions, inputs, split or replication unit, metric, uncertainty, falsifier, and threshold. Write the threshold and reading rule before computing anything.
 7. In rank order and within the budget, decide whether to run each minimal check, and report every check that ran, including null results. If frozen evidence is missing, deliver the protocol with `PLAN_ONLY`.
 8. Save the report, machine-readable result, exact commands, hashes, logs, and handoff. On retry, reuse the saved handoff payload and do not require model analysis to be text-identical.
@@ -85,7 +85,7 @@ Let the agent handle this step or run the bundled Python script yourself. This e
 }
 ```
 
-With an L2 literature layer, run `python scripts/literature_sources.py --l2 <literature.md> --prefix lit: > lit_sources.json` to get one source per LIT entry and append the printed array to `sources`. Each revision is the section's SHA-256, the same value research memory sync records as `protected_record_sha256`. For a supplied directory, enumerate the in-scope papers individually in `sources`. Each `path` points to a file.
+Run `python scripts/literature_sources.py --notes <project_notes_folder> --prefix lit: > lit_sources.json` to find the L2 literature layer and get one source per LIT entry. It looks at content, not file names, and prints `[]` when there is no layer. Give it one project's folder, not a notes root shared by several projects; use `--l2 <literature.md>` when the note is known. Append the printed array to `sources`. Each revision is the section's SHA-256, the same value research memory sync records as `protected_record_sha256`. For a supplied directory, enumerate the in-scope papers individually in `sources`. Each `path` points to a file.
 
 Run the first scan from the repository root. The code blocks use Bash. In Windows PowerShell 5.1, use `| Set-Content -Encoding utf8 <output-path>` to write the JSON.
 
@@ -136,12 +136,12 @@ Suppose the question is whether a model component yields at least a 0.5% relativ
 
 ## Included files
 
-- [SKILL.md](SKILL.md) research workflow, version 0.8.0
+- [SKILL.md](SKILL.md) research workflow, version 0.8.1
 - [scripts/evidence_delta.py](scripts/evidence_delta.py) incremental evidence scan and checkpoint utility
 - [scripts/unindexed_results.py](scripts/unindexed_results.py) lists catalogued result folders that no note names
 - [scripts/resurface.py](scripts/resurface.py) rotates through unchanged old sources for re-reading
 - [scripts/trace_numbers.py](scripts/trace_numbers.py) traces a decision document's percentages and multi-decimal numbers to the corpus
-- [scripts/literature_sources.py](scripts/literature_sources.py) splits an L2 literature note into one catalog source per LIT entry
+- [scripts/literature_sources.py](scripts/literature_sources.py) finds the L2 literature layer and splits it into one catalog source per LIT entry
 - [scripts/test_scripts.py](scripts/test_scripts.py) self-check for the scripts
 - [README.md](README.md) Chinese documentation
 
