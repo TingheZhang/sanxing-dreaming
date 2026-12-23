@@ -33,7 +33,7 @@ Each caller provides a project identifier, scope, approved read-only project rec
 Put the repository somewhere your agent can read and give it the path to `SKILL.md`. Fill in the fields below and send the prompt to the agent. An example budget is 30 minutes for a single local CPU check. Use `none` for the previous checkpoint on your first pass.
 
 ```text
-First read <path_to_repo>/SKILL.md and follow research-dreaming 0.8.2.
+First read <path_to_repo>/SKILL.md and follow research-dreaming 0.8.3.
 The project is <project> and the scope is <scope>.
 Approved read-only project evidence is <approved_project_records>.
 Write results to the independent directory <output_dir>.
@@ -102,7 +102,7 @@ python -c "import hashlib; from pathlib import Path; print(hashlib.sha256(Path('
 python scripts/evidence_delta.py checkpoint --scan runs/first/DELTA.json --result runs/first/RESULT.json --reviewed runs/first/reviewed.json > runs/first/CHECKPOINT.json
 ```
 
-When the pass wrote `JUDGMENT_LEDGER.json`, record its hash as `judgment_ledger_sha256` in `RESULT.json` and add `--ledger runs/first/JUDGMENT_LEDGER.json` to `checkpoint`. The command refuses a hash mismatch, a reviewed source with a `DEFER` judgment, and a `verification_status` of `UNRESOLVED` or `NOT_VERIFIED`.
+When the pass wrote `JUDGMENT_LEDGER.json`, record its hash as `judgment_ledger_sha256` in `RESULT.json` and add `--ledger runs/first/JUDGMENT_LEDGER.json` to `checkpoint`. The command refuses a hash mismatch, a reviewed source with a `DEFER` judgment, a reviewed changed source without a `change`, and a `verification_status` of `UNRESOLVED` or `NOT_VERIFIED`. Review a changed source against its previous version and write in its ledger `change` what the edit changed; if no previous version is available, say so and read it in full as new evidence. Save copies of the reviewed sources under the run's `sources/` for the next comparison.
 
 Start the next pass in a fresh output directory and reuse the last successful checkpoint for the same project and scope. Start a new baseline when the scope changes.
 
@@ -137,7 +137,7 @@ Suppose the question is whether a model component yields at least a 0.5% relativ
 
 ## Included files
 
-- [SKILL.md](SKILL.md) research workflow, version 0.8.2
+- [SKILL.md](SKILL.md) research workflow, version 0.8.3
 - [scripts/evidence_delta.py](scripts/evidence_delta.py) incremental evidence scan and checkpoint utility
 - [scripts/unindexed_results.py](scripts/unindexed_results.py) lists catalogued result folders that no note names
 - [scripts/resurface.py](scripts/resurface.py) rotates through unchanged old sources and backlogged unreviewed ones for re-reading

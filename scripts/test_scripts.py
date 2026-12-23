@@ -145,6 +145,33 @@ def test_literature_discovery(tmp: Path) -> None:
     assert done.returncode == 2 and "duplicate" in done.stderr and not done.stdout, done
 
 
+def test_checkpoint_change(tmp: Path) -> None:
+    (tmp / "a.md").write_text("v1\n", encoding="utf-8")
+    (tmp / "catalog.json").write_text(json.dumps({"project": "p", "scope": "s", "complete_inventory": True,
+                                                  "sources": [{"id": "mem:a", "path": "a.md"}]}), encoding="utf-8")
+
+    def run_pass(ledger: object, previous: tuple = ()) -> subprocess.CompletedProcess:
+        (tmp / "DELTA.json").write_text(run("evidence_delta.py", "scan", "--catalog", "catalog.json", *previous, cwd=tmp), encoding="utf-8")
+        (tmp / "JUDGMENT_LEDGER.json").write_text(json.dumps(ledger), encoding="utf-8")
+        sha = {k: hashlib.sha256((tmp / f).read_bytes()).hexdigest()
+               for k, f in (("delta_sha256", "DELTA.json"), ("judgment_ledger_sha256", "JUDGMENT_LEDGER.json"))}
+        (tmp / "RESULT.json").write_text(json.dumps({"project": "p", "scope": "s", "status": "COMPLETED", **sha}), encoding="utf-8")
+        (tmp / "reviewed.json").write_text('["mem:a"]', encoding="utf-8")
+        return subprocess.run([sys.executable, str(HERE / "evidence_delta.py"), "checkpoint", "--scan", "DELTA.json", "--result", "RESULT.json",
+                               "--reviewed", "reviewed.json", "--ledger", "JUDGMENT_LEDGER.json"], cwd=tmp, capture_output=True, text=True)
+
+    retain = lambda **occ: [{"disposition": "RETAIN", "sources": [{"id": "mem:a", **occ}]}]
+    first = run_pass(retain())                                             # an added source needs no change
+    assert first.returncode == 0, first.stderr
+    (tmp / "C1.json").write_text(first.stdout, encoding="utf-8")
+    (tmp / "a.md").write_text("v2\n", encoding="utf-8")
+    again = ("--previous", "C1.json")
+    for occ in ({}, {"change": " "}):
+        done = run_pass(retain(**occ), again)
+        assert done.returncode == 2 and "need a ledger source occurrence with change" in done.stderr, done.stderr
+    assert run_pass(retain(change="L1: v1 -> v2"), again).returncode == 0
+
+
 def test_resurface_backlog(tmp: Path) -> None:
     def scan(added: list, changed: list, unchanged: list) -> None:
         diff = {"added": {i: {} for i in added}, "changed": {i: {} for i in changed}, "removed": {}, "unchanged": {i: {} for i in unchanged}}
@@ -246,7 +273,7 @@ def test_literature_sources(tmp: Path) -> None:
 
 
 if __name__ == "__main__":
-    for test in (test_trace_numbers, test_trace_values, test_unindexed_results, test_unindexed_names, test_resurface, test_resurface_backlog, test_check_candidates,
+    for test in (test_trace_numbers, test_trace_values, test_unindexed_results, test_unindexed_names, test_resurface, test_resurface_backlog, test_checkpoint_change, test_check_candidates,
                  test_checkpoint_ledger, test_literature_sources, test_literature_discovery):
         with tempfile.TemporaryDirectory() as d:
             test(Path(d))

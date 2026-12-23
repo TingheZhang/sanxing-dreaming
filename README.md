@@ -33,7 +33,7 @@ Sanxing 适合需要核对旧总结、基于已有项目记录形成下一步研
 把仓库放到 Agent 能读取的位置，将下方提示中的 `SKILL.md` 换成文件的实际路径。预算可以填「最多 30 分钟，单次本地 CPU 检查」。首轮把检查点填为 `none`。
 
 ```text
-先读取 <path_to_repo>/SKILL.md，按 research-dreaming 0.8.2 执行。
+先读取 <path_to_repo>/SKILL.md，按 research-dreaming 0.8.3 执行。
 项目是 <project>，本轮范围是 <scope>。
 只读项目证据是 <approved_project_records>。
 结果写入独立目录 <output_dir>，预算是 <budget>。
@@ -99,7 +99,7 @@ python -c "import hashlib; from pathlib import Path; print(hashlib.sha256(Path('
 python scripts/evidence_delta.py checkpoint --scan runs/first/DELTA.json --result runs/first/RESULT.json --reviewed runs/first/reviewed.json > runs/first/CHECKPOINT.json
 ```
 
-本轮写了 `JUDGMENT_LEDGER.json` 时，在 `RESULT.json` 记录它的哈希 `judgment_ledger_sha256`，并给 `checkpoint` 加上 `--ledger runs/first/JUDGMENT_LEDGER.json`。哈希不符、已审来源含 `DEFER` 判断，或 `verification_status` 为 `UNRESOLVED`、`NOT_VERIFIED` 时，命令会拒绝生成检查点。
+本轮写了 `JUDGMENT_LEDGER.json` 时，在 `RESULT.json` 记录它的哈希 `judgment_ledger_sha256`，并给 `checkpoint` 加上 `--ledger runs/first/JUDGMENT_LEDGER.json`。哈希不符、已审来源含 `DEFER` 判断、已审的 changed 来源没写 `change`，或 `verification_status` 为 `UNRESOLVED`、`NOT_VERIFIED` 时，命令会拒绝生成检查点。复审 changed 来源要和上一版对比，在账本该来源的 `change` 里写明改了什么；拿不到上一版就写明，并按新证据通读。每轮把已审来源的副本存进运行目录的 `sources/`，供下一轮对比。
 
 下一轮使用同一项目和范围的上一个成功检查点，输出到新的目录。范围变化时重新建立基线。
 
@@ -134,7 +134,7 @@ python scripts/evidence_delta.py scan --catalog catalog.json --previous runs/fir
 
 ## 内容
 
-- [SKILL.md](SKILL.md) 研究流程，版本 0.8.2
+- [SKILL.md](SKILL.md) 研究流程，版本 0.8.3
 - [scripts/evidence_delta.py](scripts/evidence_delta.py) 增量证据扫描和检查点工具
 - [scripts/unindexed_results.py](scripts/unindexed_results.py) 找出已入清单但没有笔记提及的结果目录
 - [scripts/resurface.py](scripts/resurface.py) 轮换抽取未变化的旧来源和积压的未审来源供重读

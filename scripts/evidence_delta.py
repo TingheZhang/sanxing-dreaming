@@ -158,14 +158,15 @@ def scan(args: argparse.Namespace) -> dict:
             "status": "CHANGES_FOUND" if (added or changed or removed) else "NO_NEW_EVIDENCE"}
 
 
-def deferred_sources(args: argparse.Namespace, result: dict) -> set[str]:
-    """Source IDs with a DEFER judgment. The ledger is bound to the result by its hash."""
+def ledger_index(args: argparse.Namespace, result: dict) -> tuple[set[str], set[str]]:
+    """Source IDs with a DEFER judgment, and source IDs whose ledger occurrence says what changed.
+    The ledger is bound to the result by its hash."""
     expected = result.get("judgment_ledger_sha256")
     if args.ledger is None:
         beside = Path(args.result).with_name("JUDGMENT_LEDGER.json")
         if expected is not None or beside.exists():
             fail("this run has a judgment ledger: pass it with --ledger")
-        return set()
+        return set(), set()
     try:
         raw = Path(args.ledger).read_bytes()
     except OSError as exc:
@@ -176,6 +177,7 @@ def deferred_sources(args: argparse.Namespace, result: dict) -> set[str]:
     if not isinstance(entries, list):
         fail("ledger must be a JSON array of judgments")
     deferred: set[str] = set()
+    explained: set[str] = set()
     for index, entry in enumerate(entries):
         label = f"ledger[{index}]"
         entry = obj(entry, label)
@@ -185,9 +187,10 @@ def deferred_sources(args: argparse.Namespace, result: dict) -> set[str]:
         if not isinstance(sources, list) or not sources:
             fail(f"{label}.sources must be a non-empty array")
         ids = {text(obj(s, f"{label}.sources").get("id"), f"{label}.sources[].id") for s in sources}
+        explained |= {s["id"] for s in sources if isinstance(s.get("change"), str) and s["change"].strip()}
         if entry["disposition"] == "DEFER":
             deferred |= ids
-    return deferred
+    return deferred, explained
 
 
 def checkpoint(args: argparse.Namespace) -> dict:
@@ -233,9 +236,13 @@ def checkpoint(args: argparse.Namespace) -> dict:
     unknown = [sid for sid in reviewed_raw if sid not in changes]
     if unknown:
         fail(f"reviewed IDs are not in scan changes: {unknown}")
-    blocked = sorted(deferred_sources(args, result) & set(reviewed_raw))
+    deferred, explained = ledger_index(args, result)
+    blocked = sorted(deferred & set(reviewed_raw))
     if blocked:
         fail(f"reviewed IDs have a DEFER judgment: {blocked}")
+    unexplained = sorted(sid for sid in reviewed_raw if changes.get(sid) == "changed" and sid not in explained)
+    if unexplained:
+        fail(f"reviewed changed IDs need a ledger source occurrence with change (what the edit changed): {unexplained[:5]}")
     if not changes and reviewed_raw:
         fail("cannot review IDs when scan has no changes")
     accepted: dict[str, dict] = {}
