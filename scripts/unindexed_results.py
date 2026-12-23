@@ -1,8 +1,9 @@
 """List result artifacts that entered the catalog without any note in the same catalog naming them.
 
 Project trees often run ahead of memory: a finished experiment leaves summary files but no note yet.
-For every source added in this scan whose file name looks like a result, take its parent directory
-name and search the text of every note source for it. No hit -> unindexed result; read it and say so.
+For every source added in this scan whose file name looks like a result, take the name of its folder
+(or, for generic folders such as results/ or seed1/, the nearest specific parent) and search the text
+of every note source for it as a whole name. No hit -> unindexed result; read it and say so.
 
 Usage:
   python scripts/unindexed_results.py --catalog <catalog.json> --delta <DELTA.json> --notes-prefix mem:
@@ -11,12 +12,30 @@ Usage:
 import argparse
 import json
 import re
+import sys
 from pathlib import Path
 
 RESULT_NAME = re.compile(r"(^summary\.(json|csv)$|_summary\.(json|csv)$|_RESULT\.md$|^decision_table.*\.json$|^per_target\.csv$|^target_metrics\.csv$)")
 
+GENERIC = re.compile(r"(results?|outputs?|out|summary|summaries|metrics|eval|evaluation|tables|(seed|fold|rep|split)[_-]?\d+)", re.I)
+
+
+def specific_name(folder: Path, root: Path) -> str:
+    for p in (folder, *folder.parents):
+        if p == root or not p.name:
+            break
+        if not GENERIC.fullmatch(p.name):
+            return p.name
+    return folder.name
+
+
+def names(note: str, name: str) -> bool:
+    # ASCII classes, not \w: Chinese text may touch the name. run1 must not hit run10, nor v1 hit v1.2.
+    return re.search(rf"(?<![A-Za-z0-9_-]){re.escape(name)}(?![A-Za-z0-9_-]|\.\d)", note) is not None
+
 
 def main() -> int:
+    sys.stdout.reconfigure(errors="backslashreplace")   # a legacy Windows code page must not crash the report
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--catalog", required=True)
     ap.add_argument("--delta", required=True)
@@ -37,12 +56,14 @@ def main() -> int:
         path = paths.get(sid)
         if path is None or not RESULT_NAME.search(path.name):
             continue
-        folder = path.parent.name
+        folder = path.resolve().parent
         found.setdefault(folder, []).append(sid)
     rows = []
     for folder, ids in sorted(found.items()):
-        hits = sorted(n for n, t in notes.items() if folder in t)
-        rows.append({"artifact_folder": folder, "added_result_files": len(ids), "notes_naming_it": hits[:5],
+        name = specific_name(folder, root)
+        hits = sorted(n for n, t in notes.items() if names(t, name))
+        shown = folder.relative_to(root) if folder.is_relative_to(root) else folder
+        rows.append({"artifact_folder": shown.as_posix(), "searched_name": name, "added_result_files": len(ids), "notes_naming_it": hits[:5],
                      "status": "indexed" if hits else "UNINDEXED"})
     out = Path(a.out) if a.out else Path(a.delta).with_name("unindexed_results.json")
     out.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")

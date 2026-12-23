@@ -33,7 +33,7 @@ Sanxing 适合需要核对旧总结、基于已有项目记录形成下一步研
 把仓库放到 Agent 能读取的位置，将下方提示中的 `SKILL.md` 换成文件的实际路径。预算可以填「最多 30 分钟，单次本地 CPU 检查」。首轮把检查点填为 `none`。
 
 ```text
-先读取 <path_to_repo>/SKILL.md，按 research-dreaming 0.7.0 执行。
+先读取 <path_to_repo>/SKILL.md，按 research-dreaming 0.8.0 执行。
 项目是 <project>，本轮范围是 <scope>。
 只读项目证据是 <approved_project_records>。
 结果写入独立目录 <output_dir>，预算是 <budget>。
@@ -42,9 +42,11 @@ Sanxing 适合需要核对旧总结、基于已有项目记录形成下一步研
 先写出本轮简短审查简报：要核对的旧判断、验收标准、获准来源，以及什么变化值得追查。发现只做授权范围内的只读检查，临时观察不算证据或检查点。
 
 先建立范围内完整的 catalog.json，再运行增量证据扫描。
-从原始项目证据中自己选择一个可能改变项目判断的问题。
-记录证据出处、竞争预测、输入、数据划分或独立重复单位、指标、不确定性、反证条件和阈值。
-只有可信冻结输入存在且结果会改变明确判断时才跑最小检查。
+运行 scripts/resurface.py，每轮都回看几条未变化的旧来源。
+先做梦：结合新证据、旧材料和文献写出 5–10 个候选，全部标为 proposed。
+再醒来：回到原始证据逐个判为 keep、park 或 drop，通过的都保留并排序，供我复审。
+为每个保留的候选记录证据出处、竞争预测、输入、数据划分或独立重复单位、指标、不确定性、反证条件和阈值。
+按排序在预算内执行：只有可信冻结输入存在且结果会改变明确判断时才跑最小检查。
 否则输出 PLAN_ONLY，并写明缺失输入和下一步需要什么。
 所有报告、命令、哈希和交接材料都写入独立目录。
 不要训练生产模型，不访问密封测试集，不更新正式记忆。
@@ -58,9 +60,9 @@ Sanxing 适合需要核对旧总结、基于已有项目记录形成下一步研
 2. 运行增量扫描，检查新增、修改、删除和未变化来源。再用 `scripts/unindexed_results.py` 找出本轮新增、却没有任何笔记提及的结果目录，这些是项目树领先于记忆的部分。
 3. 若有新增或修订的交接或会话记录，先定向找纠错、决策变更、重复提醒和隐含的改名、替换、默认值或范围变化，读取上下文并回到原始证据核对时间与范围。先写当前判断、验收标准、获准来源和需要追查的变化，沿着“旧判断 → 原始回执 → 当前支持的判断”记录证据。明确的 pending→resolved 或 open→closed 变化，在原始回执支持时处置为 `REVISE`。按范围、时间区间和主张建立唯一判断条目。`JUDGMENT_LEDGER.json` 是唯一的处置来源，在判断内部区分 `primary` 和 `paraphrase`，后者用实际 `origin_refs` 指向原始来源、事件、结果、版本和定位。`CORRECTION_REVIEW.json` 只记录候选的 `judgment_id` 和覆盖状态。同一判断的重复转述不重复计证。若转述来源链接待核但没有声称新变化，保留已有判断；若记录声称发生了需要新原始证据的中间变化，才处置为 `DEFER`。如果一个来源有任何判断为 `DEFER`，就不要把该来源 ID 放进 `reviewed.json`，同时列出缺失证据。其他独立且完整的来源仍可推进。
 4. 阅读新增或修改的原始证据。文献模式启用时，从本轮新增或修改的 `lit:` 条目出发，与内部判断逐一对照，记录文献分级和页码或段落。
-5. 选择一个能影响明确判断的可证伪问题，区分观察、推断、方案和未决事项。若问题是“某个拟议实验值不值得跑”，先在已有的冻结逐靶点数据上检查各臂能否区分：对臂间得分做秩相关，约 .9 以上说明无论结果如何该对比都不具判别力。任何调过的量都要记录其选择方式：跨折选择，还是在评分数据上选择（oracle）；引用 oracle 数值时须标明。
-6. 定义竞争预测、输入、数据划分或独立重复单位、指标、不确定性、反证条件和阈值。阈值和判读规则先写后算，并与运行目录放在一起。
-7. 决定是否执行最小检查。冻结证据不足时，输出 `PLAN_ONLY`。
+5. 用 `scripts/resurface.py` 轮换抽取几条最久没看的未变化来源并重读，增量为空时也照做。然后分两段：**做梦**时把新证据、旧材料和文献放在一起，写出 5–10 个候选，只需一句主张和触发来源，全部标为 `proposed`；**醒来**时回到原始证据逐个判断，通过的都 `keep` 并排序供复审，尚不可检验的 `park` 并写明唤醒条件，被否定或重复的 `drop`。下一轮先检查上轮 `park` 的候选。区分观察、推断、方案和未决事项。若问题是“某个拟议实验值不值得跑”，先在已有的冻结逐靶点数据上检查该对比能否达到决策阈值：看各臂的逐靶点配对差值，由差值的离散程度和独立单位数估算最小可检出效应。若它大于阈值，或各臂输出几乎相同，就需要更多单位或换一个臂。臂间得分高度相关不是放弃对比的理由，它通常只反映靶点难度相同，反而让配对比较更灵敏；只有终点仅取决于排序时才用秩相关判断。任何调过的量都要记录其选择方式：跨折选择，还是在评分数据上选择（oracle）；引用 oracle 数值时须标明。
+6. 为每个保留的候选定义竞争预测、输入、数据划分或独立重复单位、指标、不确定性、反证条件和阈值。阈值和判读规则先写后算，并与运行目录放在一起。
+7. 按排序在预算内决定是否执行最小检查，并报告跑过的全部检查，包括无效结果。冻结证据不足时，输出 `PLAN_ONLY`。
 8. 保存报告、机器可读结果、精确命令、哈希、日志和交接信息。重试时复用已保存的交接负载，不要求模型分析逐字相同。
 9. 扫描和证据审阅都成功后，才推进检查点。增量超出预算时，先审笔记再审产物，在报告中列出推迟的 ID 及原因，并在 `RESULT.json` 写明覆盖率。
 10. 项目在远端主机上时，检查点之后把本轮目录复制到项目的主机侧目录（不含大体积快照），逐文件比对 SHA-256 后再报告“已保存”。
@@ -96,6 +98,8 @@ python -c "import hashlib; from pathlib import Path; print(hashlib.sha256(Path('
 python scripts/evidence_delta.py checkpoint --scan runs/first/DELTA.json --result runs/first/RESULT.json --reviewed runs/first/reviewed.json > runs/first/CHECKPOINT.json
 ```
 
+本轮写了 `JUDGMENT_LEDGER.json` 时，在 `RESULT.json` 记录它的哈希 `judgment_ledger_sha256`，并给 `checkpoint` 加上 `--ledger runs/first/JUDGMENT_LEDGER.json`。哈希不符、已审来源含 `DEFER` 判断，或 `verification_status` 为 `UNRESOLVED`、`NOT_VERIFIED` 时，命令会拒绝生成检查点。
+
 下一轮使用同一项目和范围的上一个成功检查点，输出到新的目录。范围变化时重新建立基线。
 
 ```bash
@@ -113,6 +117,8 @@ python scripts/evidence_delta.py scan --catalog catalog.json --previous runs/fir
 - `RESULT.json` 记录机器可读状态、范围、哈希和下一步
 - `RUN.md` 记录执行过或计划执行的命令
 - `DELTA.json` 记录增量扫描结果
+- `RESURFACED.json` 记录本轮回看的旧来源和轮换状态，下一轮要用
+- `DREAM_CANDIDATES.json` 记录全部候选、状态、理由和唤醒条件，下一轮要用
 - `LITERATURE_PROPOSALS.json`（文献模式发现新文献或需更正时生成）记录标识符、主张、页码或段落、分级和相关的内部主张，交给研究记忆同步审阅
 - `CORRECTION_REVIEW.json`（运行纠错回看时生成）记录纠错候选、原始证据核验和处置结果
 - `JUDGMENT_LEDGER.json`（运行纠错回看时生成）按判断记录范围、时间、主张、来源角色、来源链和唯一处置
@@ -127,10 +133,11 @@ python scripts/evidence_delta.py scan --catalog catalog.json --previous runs/fir
 
 ## 内容
 
-- [SKILL.md](SKILL.md) 研究流程，版本 0.7.0
+- [SKILL.md](SKILL.md) 研究流程，版本 0.8.0
 - [scripts/evidence_delta.py](scripts/evidence_delta.py) 增量证据扫描和检查点工具
 - [scripts/unindexed_results.py](scripts/unindexed_results.py) 找出已入清单但没有笔记提及的结果目录
-- [scripts/trace_numbers.py](scripts/trace_numbers.py) 把决策文档中的数值逐个追溯到语料
+- [scripts/resurface.py](scripts/resurface.py) 轮换抽取未变化的旧来源供重读
+- [scripts/trace_numbers.py](scripts/trace_numbers.py) 把决策文档中的百分数和两位以上小数追溯到语料
 - [scripts/literature_sources.py](scripts/literature_sources.py) 把 L2 文献笔记按 LIT 条目拆成清单来源
 - [scripts/test_scripts.py](scripts/test_scripts.py) 脚本自检
 - [README.en.md](README.en.md) English documentation

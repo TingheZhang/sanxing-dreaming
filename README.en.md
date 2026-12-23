@@ -33,7 +33,7 @@ Each caller provides a project identifier, scope, approved read-only project rec
 Put the repository somewhere your agent can read and give it the path to `SKILL.md`. Fill in the fields below and send the prompt to the agent. An example budget is 30 minutes for a single local CPU check. Use `none` for the previous checkpoint on your first pass.
 
 ```text
-First read <path_to_repo>/SKILL.md and follow research-dreaming 0.7.0.
+First read <path_to_repo>/SKILL.md and follow research-dreaming 0.8.0.
 The project is <project> and the scope is <scope>.
 Approved read-only project evidence is <approved_project_records>.
 Write results to the independent directory <output_dir>.
@@ -43,9 +43,11 @@ The previous successful checkpoint is <previous_checkpoint_or_none>.
 Start with a short review brief covering the prior judgment, acceptance criteria, permitted sources, and changes worth investigating. Discovery is read-only and scoped to those sources; provisional observations are local notes, not evidence or checkpoint entries.
 
 First build a complete catalog.json for the scope and run the incremental evidence scan.
-Choose one question from the original project evidence that could change a project judgment.
-Record evidence anchors, competing predictions, inputs, split or replication unit, metric, uncertainty, falsifier, and threshold.
-Run the smallest check only when credible frozen inputs exist and the result would change the named judgment.
+Run scripts/resurface.py and re-read a few unchanged old sources in every pass.
+Dream first: combine new evidence, old material, and literature into 5 to 10 candidates, all marked proposed.
+Then wake: judge each against original evidence as keep, park, or drop. Keep and rank all that pass, for my review.
+For each kept candidate, record evidence anchors, competing predictions, inputs, split or replication unit, metric, uncertainty, falsifier, and threshold.
+In rank order and within the budget, run the smallest check only when credible frozen inputs exist and the result would change the named judgment.
 Otherwise write PLAN_ONLY and name the missing inputs and next access required.
 Write all reports, commands, hashes, and handoff material to the independent directory.
 Do not train production models, access sealed test data, or update formal memory.
@@ -53,7 +55,7 @@ Do not train production models, access sealed test data, or update formal memory
 
 With an L2 literature layer no extra prompt is needed. To add papers, append “Use <paper files, paper links, or a scoped paper directory> to develop hypotheses for this pass, and cite pages or sections.” Searching for additional papers requires separate authorization. A pass never edits L2; new or corrected literature goes to `LITERATURE_PROPOSALS.json` for the research memory sync review.
 
-The caller may ask the agent to choose the topic. Do not carry a previous agent's hypothesis into a new pass as its question.
+The caller may ask the agent to choose the topic. Do not adopt a previous agent's hypothesis as this pass's question. Parked candidates are only leads: judge them again when their wake condition is met. Keep `RESURFACED.json` and `DREAM_CANDIDATES.json` next to the checkpoint, because the next pass reads them.
 
 ## Pass lifecycle
 
@@ -61,9 +63,9 @@ The caller may ask the agent to choose the topic. Do not carry a previous agent'
 2. Run the incremental scan and inspect added, changed, removed, and unchanged sources. Then run `scripts/unindexed_results.py` to find result folders added in this scan that no note names: the parts of the project tree that are ahead of memory.
 3. If new or revised handoff or session records are in scope, first locate correction signals and implicit renames, replacements, default changes, or scope changes, read surrounding context, and verify each candidate against original evidence with its time and scope. Start from the review brief. Key each distinct judgment by scope, time interval, and claim, and trace the prior judgment to the original receipt and supported current judgment. Write the single disposition in `JUDGMENT_LEDGER.json`. Classify source occurrences as `primary` or `paraphrase`; paraphrases must use actual `origin_refs` for primary source, event, result, revision, and locator identities. An explicit pending-to-resolved or open-to-closed transition is `REVISE` when the original receipt supports it. Use `CORRECTION_REVIEW.json` only for candidate IDs and coverage status. Repeated paraphrases are not independent evidence. A missing paraphrase link remains pending when no new change is asserted; a claimed intervening change that needs new primary evidence is `DEFER`. Exclude a source with a deferred judgment from `reviewed.json` and list the exact missing evidence. Independent complete sources may still advance.
 4. Read original evidence from added and changed sources. In literature mode, start from the `lit:` entries added or changed in this scan, pair each with the internal judgments it bears on, and record its grade and page or section.
-5. Choose one falsifiable question that could affect a named judgment. Separate observed, inferred, proposed, and unresolved claims. When the question is whether a proposed experiment is worth running, first check on existing frozen per-target data whether its arms can differ at all: rank-correlate the arms' scores; about .9 or more means the contrast cannot be decisive. For every tuned quantity, record how it was selected, cross-fitted or on the scored data (`oracle`), and label oracle numbers when cited.
-6. Define competing predictions, inputs, split or replication unit, metric, uncertainty, falsifier, and threshold. Write the threshold and reading rule before computing anything.
-7. Decide whether to run the minimal check. If frozen evidence is missing, deliver the protocol with `PLAN_ONLY`.
+5. Run `scripts/resurface.py` to pick the unchanged sources looked at longest ago and re-read them, even when the delta is empty. Then work in two stages. **Dream**: combine new evidence, old material, and literature into 5 to 10 candidates, each just a claim and its prompting sources, all `proposed`. **Wake**: judge each against original evidence. `keep` and rank all that pass for the caller's review, `park` what is not yet testable with a wake condition, and `drop` what is contradicted or repeated. The next pass first checks the parked candidates. Separate observed, inferred, proposed, and unresolved claims. When the question is whether a proposed experiment is worth running, first check on existing frozen per-target data whether the contrast can reach the decision threshold: the spread of the paired per-target differences and the number of independent units give the smallest detectable effect. If that exceeds the threshold, or the arms' outputs are practically identical, use more units or a different arm. High correlation between arms is not a reason to drop the contrast: it usually reflects shared target difficulty and makes a paired comparison more sensitive. Use rank correlation only when the endpoint depends on the ranking alone. For every tuned quantity, record how it was selected, cross-fitted or on the scored data (`oracle`), and label oracle numbers when cited.
+6. For each kept candidate, define competing predictions, inputs, split or replication unit, metric, uncertainty, falsifier, and threshold. Write the threshold and reading rule before computing anything.
+7. In rank order and within the budget, decide whether to run each minimal check, and report every check that ran, including null results. If frozen evidence is missing, deliver the protocol with `PLAN_ONLY`.
 8. Save the report, machine-readable result, exact commands, hashes, logs, and handoff. On retry, reuse the saved handoff payload and do not require model analysis to be text-identical.
 9. Advance a checkpoint only after the scan and evidence review are verified. When the delta exceeds the budget, review notes before artifacts, list deferred IDs with reasons in the report, and record coverage in `RESULT.json`.
 10. When the project lives on a remote host, copy the run directory to the project's host-side directory after the checkpoint, without large snapshots, and compare SHA-256 per file before reporting it as saved.
@@ -99,6 +101,8 @@ python -c "import hashlib; from pathlib import Path; print(hashlib.sha256(Path('
 python scripts/evidence_delta.py checkpoint --scan runs/first/DELTA.json --result runs/first/RESULT.json --reviewed runs/first/reviewed.json > runs/first/CHECKPOINT.json
 ```
 
+When the pass wrote `JUDGMENT_LEDGER.json`, record its hash as `judgment_ledger_sha256` in `RESULT.json` and add `--ledger runs/first/JUDGMENT_LEDGER.json` to `checkpoint`. The command refuses a hash mismatch, a reviewed source with a `DEFER` judgment, and a `verification_status` of `UNRESOLVED` or `NOT_VERIFIED`.
+
 Start the next pass in a fresh output directory and reuse the last successful checkpoint for the same project and scope. Start a new baseline when the scope changes.
 
 ```bash
@@ -116,6 +120,8 @@ A successful pass usually contains the following files.
 - `RESULT.json` for machine-readable status, scope, hashes, and next steps
 - `RUN.md` for executed and planned commands
 - `DELTA.json` for the incremental scan
+- `RESURFACED.json` for the old sources re-read in this pass and the rotation state, needed by the next pass
+- `DREAM_CANDIDATES.json` for every candidate with its status, reason, and wake condition, needed by the next pass
 - `LITERATURE_PROPOSALS.json` (created when literature mode finds new or corrected literature) for identifiers, claim, page or section, grade, and the internal claim it bears on, as input for the research memory sync review
 - `CORRECTION_REVIEW.json` (created when correction review runs) for correction candidates, source verification, and dispositions
 - `JUDGMENT_LEDGER.json` (created when correction review runs) for one disposition per scope/time/claim judgment, source roles, and paraphrase lineage
@@ -130,10 +136,11 @@ Suppose the question is whether a model component yields at least a 0.5% relativ
 
 ## Included files
 
-- [SKILL.md](SKILL.md) research workflow, version 0.7.0
+- [SKILL.md](SKILL.md) research workflow, version 0.8.0
 - [scripts/evidence_delta.py](scripts/evidence_delta.py) incremental evidence scan and checkpoint utility
 - [scripts/unindexed_results.py](scripts/unindexed_results.py) lists catalogued result folders that no note names
-- [scripts/trace_numbers.py](scripts/trace_numbers.py) traces a decision document's numbers to the corpus
+- [scripts/resurface.py](scripts/resurface.py) rotates through unchanged old sources for re-reading
+- [scripts/trace_numbers.py](scripts/trace_numbers.py) traces a decision document's percentages and multi-decimal numbers to the corpus
 - [scripts/literature_sources.py](scripts/literature_sources.py) splits an L2 literature note into one catalog source per LIT entry
 - [scripts/test_scripts.py](scripts/test_scripts.py) self-check for the scripts
 - [README.md](README.md) Chinese documentation

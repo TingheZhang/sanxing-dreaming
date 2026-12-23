@@ -1,6 +1,7 @@
 """Self-check for the helper scripts: python scripts/test_scripts.py"""
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -10,9 +11,15 @@ HERE = Path(__file__).resolve().parent
 
 
 def run(script: str, *args: str, cwd: Path) -> str:
-    done = subprocess.run([sys.executable, str(HERE / script), *args], cwd=cwd, capture_output=True, text=True)
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252"}                     # a legacy Windows pipe on every platform
+    done = subprocess.run([sys.executable, str(HERE / script), *args], cwd=cwd, capture_output=True, text=True, env=env)
     assert done.returncode == 0, done.stderr
     return done.stdout
+
+
+def refused(message: str, *args: str, cwd: Path) -> None:
+    done = subprocess.run([sys.executable, str(HERE / "evidence_delta.py"), *args], cwd=cwd, capture_output=True, text=True)
+    assert done.returncode == 2 and message in done.stderr and not done.stdout, (message, done)
 
 
 def hits(cwd: Path) -> dict:
@@ -23,8 +30,8 @@ def test_trace_numbers(tmp: Path) -> None:
     c = tmp / "corpus"
     (c / "a").mkdir(parents=True)
     (c / "b").mkdir()
-    (c / "outline.md").write_text("AUC 0.912, 5% and .0165 then 0.33\n", encoding="utf-8")
-    (c / "a" / "notes.md").write_text("AUC 0.9123 and 15% and 0.0168\n", encoding="utf-8")
+    (c / "outline.md").write_text("AUC 0.912, 5% and .01654 then 0.33\n", encoding="utf-8")
+    (c / "a" / "notes.md").write_text("AUC 0.9123 and 15% and 0.0165\n", encoding="utf-8")
     (c / "b" / "notes.md").write_text("ratio 0.334\n", encoding="utf-8")   # same file name as a/notes.md
     for doc in ("corpus/outline.md", str(c / "outline.md")):               # relative and absolute document path
         for _ in range(2):                                                 # second run must not read the first one's output
@@ -32,8 +39,30 @@ def test_trace_numbers(tmp: Path) -> None:
             h = hits(tmp)
             assert h["0.912"] == ["a/notes.md"], h                         # same-name files both kept; doc not self-hit
             assert h["5%"] == [], h                                        # 5% must not hit 15%
-            assert h[".0165"] == ["a/notes.md"], h                         # 3-decimal prefix 0.016 still matches
+            assert h[".01654"] == ["a/notes.md"], h                        # a source with 3+ decimals may be coarser
             assert h["0.33"] == ["b/notes.md"], h
+
+
+def test_trace_values(tmp: Path) -> None:
+    (tmp / "c").mkdir()
+    cases = [("0.913", "0.9127", True), ("0.913", "0.9121", False), ("0.0165", "0.0168", False), ("0.90", "0.9", True),
+             ("91.3%", "0.913", True), ("0.913", "91.3%", True), ("5%", "5 seeds", False), ("5%", "0.05", True),
+             ("0.250", "-0.250", False), ("-0.250", "−0.25", True), ("−0.250", "-0.2500", True), ("-0.978", "-.978", True),
+             ("0.25", "0.10-0.25", True), ("1.23e-5", "1.234e-05", True), ("1.23e-5", "0.000", False),
+             ("0.12", "v0.12.3", False), ("0.456", "相关性0.456。", True), ("-0.456", "相关性-0.456", True)]
+    for token, source, expected in cases:
+        (tmp / "doc.md").write_text(f"值 {token}\n", encoding="utf-8")
+        (tmp / "c" / "n.md").write_text(source + "\n", encoding="utf-8")
+        run("trace_numbers.py", "--document", "doc.md", "--corpus", "c", cwd=tmp)
+        got = hits(tmp)
+        assert len(got) == 1 and bool(*got.values()) == expected, (token, source, got)
+    (tmp / "doc.md").write_text("0.250 and 0.777, n=128\n", encoding="utf-8")
+    (tmp / "c" / "n.md").write_text("-0.250\n", encoding="utf-8")
+    (tmp / "c" / "r.csv").write_text("a,b\n12,0.777\n", encoding="utf-8")
+    out = run("trace_numbers.py", "--document", "doc.md", "--corpus", "c", cwd=tmp)
+    assert "OPPOSITE SIGN in n.md" in out and "one decimal) 1" in out and hits(tmp)["0.777"] == [], out
+    run("trace_numbers.py", "--document", "doc.md", "--corpus", "c", "--ext", "md,csv", cwd=tmp)
+    assert hits(tmp)["0.777"] == ["r.csv"], hits(tmp)
 
 
 def test_unindexed_results(tmp: Path) -> None:
@@ -54,7 +83,76 @@ def test_unindexed_results(tmp: Path) -> None:
     elsewhere.mkdir()
     run("unindexed_results.py", "--catalog", str(tmp / "catalog.json"), "--delta", str(tmp / "DELTA.json"), cwd=elsewhere)
     rows = {r["artifact_folder"]: r["status"] for r in json.loads((tmp / "unindexed_results.json").read_text(encoding="utf-8"))}
-    assert rows == {"exp_alpha": "indexed", "exp_beta": "UNINDEXED"}, rows
+    assert rows == {"proj/exp_alpha": "indexed", "proj/exp_beta": "UNINDEXED"}, rows
+
+
+def test_unindexed_names(tmp: Path) -> None:
+    folders = {"expA/results": "indexed", "expB/results": "UNINDEXED", "run1": "UNINDEXED", "v1": "UNINDEXED", "实验": "UNINDEXED",
+               "expC/seed1": "indexed"}
+    (tmp / "n.md").write_text("see run10 and v1.2; 已完成expA结果 and seed1 results of expC.\n", encoding="utf-8")
+    sources = [{"id": "mem:n", "path": "n.md"}]
+    for folder in folders:
+        (tmp / "p" / folder).mkdir(parents=True)
+        (tmp / "p" / folder / "summary.json").write_text("{}", encoding="utf-8")
+        sources.append({"id": "proj:" + folder, "path": f"p/{folder}/summary.json"})
+    (tmp / "catalog.json").write_text(json.dumps({"project": "p", "scope": "s", "complete_inventory": True, "sources": sources}), encoding="utf-8")
+    (tmp / "DELTA.json").write_text(run("evidence_delta.py", "scan", "--catalog", "catalog.json", cwd=tmp), encoding="utf-8")
+    run("unindexed_results.py", "--catalog", "catalog.json", "--delta", "DELTA.json", cwd=tmp)
+    rows = {r["artifact_folder"]: r["status"] for r in json.loads((tmp / "unindexed_results.json").read_text(encoding="utf-8"))}
+    assert rows == {"p/" + k: v for k, v in folders.items()}, rows
+
+
+def test_resurface(tmp: Path) -> None:
+    def scan(ids: list, unchanged: list) -> None:
+        diff = {"added": {i: {} for i in ids}, "changed": {}, "removed": {}, "unchanged": {i: {} for i in unchanged}}
+        (tmp / "DELTA.json").write_text(json.dumps({"project": "p", "scope": "s", "diff": diff}), encoding="utf-8")
+
+    def draw(*extra: str) -> dict:
+        out = run("resurface.py", "--delta", "DELTA.json", "--prefix", "mem:", "--count", "2", *extra, cwd=tmp)
+        (tmp / "R.json").write_text(out, encoding="utf-8")
+        return json.loads(out)
+
+    notes = [f"mem:{i}" for i in range(6)]
+    scan(notes, [])
+    assert draw()["selected"] == []                                        # first run: nothing is unchanged
+    scan(["mem:new"], [*notes, "proj:x"])
+    first = draw()
+    assert first == draw() and len(first["selected"]) == 2                 # same inputs, same pick
+    (tmp / "R.json").write_text(json.dumps(first), encoding="utf-8")
+    scan([], [*notes, "mem:new", "proj:x"])
+    seen = first["selected"] + draw("--previous", "R.json")["selected"] + draw("--previous", "R.json")["selected"]
+    assert sorted(seen) == notes, seen                                     # all notes once before any repeat, or mem:new
+
+
+def test_checkpoint_ledger(tmp: Path) -> None:
+    sources = [{"id": "mem:a", "revision": "1"}, {"id": "mem:b", "revision": "1"}]
+    (tmp / "catalog.json").write_text(json.dumps({"project": "p", "scope": "s", "complete_inventory": True, "sources": sources}), encoding="utf-8")
+    (tmp / "DELTA.json").write_text(run("evidence_delta.py", "scan", "--catalog", "catalog.json", cwd=tmp), encoding="utf-8")
+    base = ("checkpoint", "--scan", "DELTA.json", "--result", "RESULT.json", "--reviewed", "reviewed.json")
+    full = (*base, "--ledger", "JUDGMENT_LEDGER.json")
+
+    def write(reviewed: list, ledger: object, **extra: str) -> None:
+        (tmp / "JUDGMENT_LEDGER.json").write_text(json.dumps(ledger), encoding="utf-8")
+        sha = {k: hashlib.sha256((tmp / f).read_bytes()).hexdigest()
+               for k, f in (("delta_sha256", "DELTA.json"), ("judgment_ledger_sha256", "JUDGMENT_LEDGER.json"))}
+        (tmp / "RESULT.json").write_text(json.dumps({"project": "p", "scope": "s", "status": "COMPLETED", **sha, **extra}), encoding="utf-8")
+        (tmp / "reviewed.json").write_text(json.dumps(reviewed), encoding="utf-8")
+
+    ledger = [{"disposition": "RETAIN", "sources": [{"id": "mem:a"}, {"id": "mem:b"}]},
+              {"disposition": "DEFER", "sources": [{"id": "mem:b"}]}]
+    write(["mem:a"], ledger, verification_status="PLAN_ONLY")
+    assert list(json.loads(run("evidence_delta.py", *full, cwd=tmp))["accepted"]) == ["mem:a"]
+    refused("pass it with --ledger", *base, cwd=tmp)                       # a ledger cannot be silently skipped
+    write(["mem:a", "mem:b"], ledger)
+    refused("DEFER judgment: ['mem:b']", *full, cwd=tmp)
+    write(["mem:a"], ledger, judgment_ledger_sha256="bogus")
+    refused("does not match exact ledger bytes", *full, cwd=tmp)
+    for status in ("NOT_VERIFIED", "UNRESOLVED"):
+        write(["mem:a"], ledger, verification_status=status)
+        refused("cannot advance the checkpoint", *full, cwd=tmp)
+    for bad in ({}, [{"disposition": "defer", "sources": [{"id": "mem:a"}]}], [{"disposition": "DEFER", "sources": [{"stable_id": "mem:a"}]}]):
+        write(["mem:a"], bad)
+        refused("ledger", *full, cwd=tmp)                                  # an unreadable shape is refused, not ignored
 
 
 def test_literature_sources(tmp: Path) -> None:
@@ -80,7 +178,8 @@ def test_literature_sources(tmp: Path) -> None:
 
 
 if __name__ == "__main__":
-    for test in (test_trace_numbers, test_unindexed_results, test_literature_sources):
+    for test in (test_trace_numbers, test_trace_values, test_unindexed_results, test_unindexed_names, test_resurface,
+                 test_checkpoint_ledger, test_literature_sources):
         with tempfile.TemporaryDirectory() as d:
             test(Path(d))
     print("ok")

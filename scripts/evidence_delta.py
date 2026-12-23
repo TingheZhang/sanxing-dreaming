@@ -158,6 +158,38 @@ def scan(args: argparse.Namespace) -> dict:
             "status": "CHANGES_FOUND" if (added or changed or removed) else "NO_NEW_EVIDENCE"}
 
 
+def deferred_sources(args: argparse.Namespace, result: dict) -> set[str]:
+    """Source IDs with a DEFER judgment. The ledger is bound to the result by its hash."""
+    expected = result.get("judgment_ledger_sha256")
+    if args.ledger is None:
+        beside = Path(args.result).with_name("JUDGMENT_LEDGER.json")
+        if expected is not None or beside.exists():
+            fail("this run has a judgment ledger: pass it with --ledger")
+        return set()
+    try:
+        raw = Path(args.ledger).read_bytes()
+    except OSError as exc:
+        fail(f"cannot read ledger: {exc}")
+    if expected != hashlib.sha256(raw).hexdigest():
+        fail("result.judgment_ledger_sha256 does not match exact ledger bytes")
+    entries = load_json_bytes(raw, "ledger")
+    if not isinstance(entries, list):
+        fail("ledger must be a JSON array of judgments")
+    deferred: set[str] = set()
+    for index, entry in enumerate(entries):
+        label = f"ledger[{index}]"
+        entry = obj(entry, label)
+        if entry.get("disposition") not in ("REVISE", "RETAIN", "DEFER"):
+            fail(f"{label}.disposition must be REVISE, RETAIN or DEFER")
+        sources = entry.get("sources")
+        if not isinstance(sources, list) or not sources:
+            fail(f"{label}.sources must be a non-empty array")
+        ids = {text(obj(s, f"{label}.sources").get("id"), f"{label}.sources[].id") for s in sources}
+        if entry["disposition"] == "DEFER":
+            deferred |= ids
+    return deferred
+
+
 def checkpoint(args: argparse.Namespace) -> dict:
     try:
         scan_bytes = Path(args.scan).read_bytes()
@@ -189,6 +221,8 @@ def checkpoint(args: argparse.Namespace) -> dict:
     status = result.get("status")
     if status not in ("COMPLETED", "NO_NEW_EVIDENCE"):
         fail("result.status must be COMPLETED or NO_NEW_EVIDENCE")
+    if result.get("verification_status") in ("UNRESOLVED", "NOT_VERIFIED"):
+        fail(f"result.verification_status {result['verification_status']} cannot advance the checkpoint")
     if status == "NO_NEW_EVIDENCE" and changes:
         fail("NO_NEW_EVIDENCE is only valid when the scan has no changes")
     reviewed_raw = load_json(args.reviewed)
@@ -199,6 +233,9 @@ def checkpoint(args: argparse.Namespace) -> dict:
     unknown = [sid for sid in reviewed_raw if sid not in changes]
     if unknown:
         fail(f"reviewed IDs are not in scan changes: {unknown}")
+    blocked = sorted(deferred_sources(args, result) & set(reviewed_raw))
+    if blocked:
+        fail(f"reviewed IDs have a DEFER judgment: {blocked}")
     if not changes and reviewed_raw:
         fail("cannot review IDs when scan has no changes")
     accepted: dict[str, dict] = {}
@@ -232,6 +269,7 @@ def main() -> int:
     cp_parser.add_argument("--scan", required=True)
     cp_parser.add_argument("--result", required=True)
     cp_parser.add_argument("--reviewed", required=True)
+    cp_parser.add_argument("--ledger", help="JUDGMENT_LEDGER.json; required when the run wrote one")
     cp_parser.set_defaults(handler=checkpoint)
     args = parser.parse_args()
     try:
