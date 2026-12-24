@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -199,10 +200,11 @@ def test_check_candidates(tmp: Path) -> None:
             {"id": "D4", "claim": "x", "sources": ["mem:new"], "status": "drop", "reason": "y"},
             {"id": "P0", "claim": "x", "sources": ["mem:a"], "status": "park", "reason": "y", "wake_condition": "z", "carried": True}]
 
-    def check(rows: object, message: str = "") -> None:
+    def check(rows: object, message: str = "", before: object = good[4:]) -> None:
         (tmp / "C.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
-        done = subprocess.run([sys.executable, str(HERE / "check_candidates.py"), "--candidates", "C.json", "--catalog", "catalog.json"],
-                              cwd=tmp, capture_output=True, text=True)
+        (tmp / "P.json").write_text(json.dumps(before, ensure_ascii=False), encoding="utf-8")
+        done = subprocess.run([sys.executable, str(HERE / "check_candidates.py"), "--candidates", "C.json", "--catalog", "catalog.json",
+                               *(("--previous", "P.json") if before is not None else ())], cwd=tmp, capture_output=True, text=True)
         assert (done.returncode == 0) == (not message) and message in done.stdout, (message, done.stdout, done.stderr)
 
     check(good)
@@ -216,7 +218,52 @@ def test_check_candidates(tmp: Path) -> None:
     check(bad(2, sources=["mem:b", "mem:new"]), "fewer than two new candidates cite")
     same = [dict(c, sources=["mem:new", "lit:L1"]) for c in good[:4]]
     check(same, "all 4 new candidates cite")
-    check([dict(good[3], id=f"D{i}", sources=["mem:a", "lit:L1"] if i % 2 else ["mem:b", "lit:L2"]) for i in range(11)], "11 new candidates")
+    check([dict(good[3], id=f"D{i}", sources=["mem:a", "lit:L1"] if i % 2 else ["mem:b", "lit:L2"]) for i in range(11)], "11 new candidates", None)
+
+    check(good[:4], before=None)                                           # a first run has no previous file
+    check(good, "pass it with --previous", None)
+    check(good, "P0: carried but not in the previous file", [])
+    check(good, "must be an array", {"rows": []})
+    then = [dict(c, carried=True) for c in good]                           # the next run, nothing new dreamed
+    check(then, before={"candidates": good})
+    for i in range(5):                                                     # keep, park and drop must all come back
+        check([c for c in then if c is not then[i] and c["status"] != "keep"], f"{good[i]['id']}: {good[i]['status']} in the previous run", good)
+    check(good, "D1: in the previous run, so it needs carried", good)
+    turn = lambda i, **change: [dict(c, **change) if n == i else c for n, c in enumerate(then)]
+    check(turn(3, sources=["mem:gone"]), before=good)                      # a dropped record outlives its source
+    check(turn(2, sources=["mem:gone"]), "not in the catalog", good)
+    check(turn(3, status="park", wake_condition="z"), "D4: dropped before", good)
+    check(turn(3, status="park", wake_condition="z", reason="mem:a now shows q"), before=good)
+    said = [dict(good[0], caller_decision="先不做"), *good[1:]]
+    check(then, "D1: caller_decision must keep", said)
+    check(turn(0, caller_decision="2026-12-24: 先不做; later: 做"), before=said)
+    check(bad(0, caller_decision=""), "D1: caller_decision must be")
+    check(bad(0, question="q?"), "D1: a question needs recommendation")
+    ask = lambda n: [dict(c, question="q?", recommendation="r") if i < n else c for i, c in enumerate(good)]
+    check(ask(3))
+    check(ask(4), "4 open questions")
+
+
+def test_run_clock(tmp: Path) -> None:
+    def tick(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(HERE / "run_clock.py"), "--clock", "CLOCK.json", *args], cwd=tmp, capture_output=True, text=True)
+
+    def back(minutes: float) -> None:                                      # as if the run had started earlier
+        clock = json.loads((tmp / "CLOCK.json").read_text(encoding="utf-8"))
+        clock["started_at"] = (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
+        (tmp / "CLOCK.json").write_text(json.dumps(clock), encoding="utf-8")
+
+    assert tick().returncode == 2 and tick("--minutes", "0").returncode == 2 and not (tmp / "CLOCK.json").exists()
+    assert tick("--minutes", "30").stdout.startswith("CONTINUE")
+    assert tick("--minutes", "5").returncode == 2                          # the target cannot be shrunk to finish
+    back(10)
+    assert tick("--note", "round 1").stdout.startswith("CONTINUE: 10.")
+    assert tick("--stop-early", " ").returncode == 2
+    assert tick("--stop-early", "all read").stdout.startswith("STOPPED_EARLY")
+    back(26)
+    assert tick().stdout.startswith("WRAP_UP: 26.")
+    log = json.loads((tmp / "CLOCK.json").read_text(encoding="utf-8"))["log"]
+    assert [r["note"] for r in log] == ["", "round 1", "all read", ""], log
 
 
 def test_checkpoint_ledger(tmp: Path) -> None:
@@ -274,7 +321,7 @@ def test_literature_sources(tmp: Path) -> None:
 
 if __name__ == "__main__":
     for test in (test_trace_numbers, test_trace_values, test_unindexed_results, test_unindexed_names, test_resurface, test_resurface_backlog, test_checkpoint_change, test_check_candidates,
-                 test_checkpoint_ledger, test_literature_sources, test_literature_discovery):
+                 test_run_clock, test_checkpoint_ledger, test_literature_sources, test_literature_discovery):
         with tempfile.TemporaryDirectory() as d:
             test(Path(d))
     print("ok")

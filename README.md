@@ -30,10 +30,10 @@ Sanxing 适合需要核对旧总结、基于已有项目记录形成下一步研
 
 ## 给 Agent 的调用模板
 
-把仓库放到 Agent 能读取的位置，将下方提示中的 `SKILL.md` 换成文件的实际路径。预算可以填「最多 30 分钟，单次本地 CPU 检查」。首轮把检查点填为 `none`。
+把仓库放到 Agent 能读取的位置，将下方提示中的 `SKILL.md` 换成文件的实际路径。预算可以填「做梦 30 分钟，检查只用本地 CPU」。写「30 分钟」表示要做满，写「最多 30 分钟」则允许提前结束。首轮把检查点填为 `none`。
 
 ```text
-先读取 <path_to_repo>/SKILL.md，按 research-dreaming 0.8.3 执行。
+先读取 <path_to_repo>/SKILL.md，按 research-dreaming 0.8.4 执行。
 项目是 <project>，本轮范围是 <scope>。
 只读项目证据是 <approved_project_records>。
 结果写入独立目录 <output_dir>，预算是 <budget>。
@@ -41,11 +41,12 @@ Sanxing 适合需要核对旧总结、基于已有项目记录形成下一步研
 
 先写出本轮简短审查简报：要核对的旧判断、验收标准、获准来源，以及什么变化值得追查。发现只做授权范围内的只读检查，临时观察不算证据或检查点。
 
-先建立范围内完整的 catalog.json，再运行增量证据扫描。
+先用 scripts/run_clock.py 按预算时长开始计时，每轮做完再问一次：显示 CONTINUE 就继续下一轮，显示 WRAP_UP 才写报告。
+建立范围内完整的 catalog.json，再运行增量证据扫描。
 运行 scripts/resurface.py，每轮回看几条未变化的旧来源，并处理几条积压的未审来源。
 先做梦：结合新证据、旧材料和文献写出 5–10 个候选，全部标为 proposed。
 再醒来：回到原始证据逐个判为 keep、park 或 drop，通过的都保留并排序，供我复审。
-写报告前用 scripts/check_candidates.py 检查候选文件。
+带上上一轮的全部候选和我的复审答复；写报告前用 scripts/check_candidates.py 检查候选文件，非首轮加 --previous。
 为每个保留的候选记录证据出处、竞争预测、输入、数据划分或独立重复单位、指标、不确定性、反证条件和阈值。
 按排序在预算内执行：只有可信冻结输入存在且结果会改变明确判断时才跑最小检查。
 否则输出 PLAN_ONLY，并写明缺失输入和下一步需要什么。
@@ -61,7 +62,7 @@ Sanxing 适合需要核对旧总结、基于已有项目记录形成下一步研
 2. 运行增量扫描，检查新增、修改、删除和未变化来源。再用 `scripts/unindexed_results.py` 找出本轮新增、却没有任何笔记提及的结果目录，这些是项目树领先于记忆的部分。
 3. 若有新增或修订的交接或会话记录，先定向找纠错、决策变更、重复提醒和隐含的改名、替换、默认值或范围变化，读取上下文并回到原始证据核对时间与范围。先写当前判断、验收标准、获准来源和需要追查的变化，沿着“旧判断 → 原始回执 → 当前支持的判断”记录证据。明确的 pending→resolved 或 open→closed 变化，在原始回执支持时处置为 `REVISE`。按范围、时间区间和主张建立唯一判断条目。`JUDGMENT_LEDGER.json` 是唯一的处置来源，在判断内部区分 `primary` 和 `paraphrase`，后者用实际 `origin_refs` 指向原始来源、事件、结果、版本和定位。`CORRECTION_REVIEW.json` 只记录候选的 `judgment_id` 和覆盖状态。同一判断的重复转述不重复计证。若转述来源链接待核但没有声称新变化，保留已有判断；若记录声称发生了需要新原始证据的中间变化，才处置为 `DEFER`。如果一个来源有任何判断为 `DEFER`，就不要把该来源 ID 放进 `reviewed.json`，同时列出缺失证据。其他独立且完整的来源仍可推进。
 4. 阅读新增或修改的原始证据。文献模式启用时，从本轮新增或修改的 `lit:` 条目出发，与内部判断逐一对照，记录文献分级和页码或段落。
-5. 用 `scripts/resurface.py` 轮换抽取几条最久没看的未变化来源并重读（笔记和文献各抽一份），增量为空时也照做；同时从前几轮留下的新增或修改未审来源里抽几条积压，先抽最早的、修改的优先，读完照常处置。changed 一律按内容变化处理，不能当成路径问题跳过。然后分两段：**做梦**时把新证据、旧材料和文献放在一起，写出 5–10 个候选，只需一句主张和触发来源，全部标为 `proposed`；**醒来**时回到原始证据逐个判断，通过的都 `keep` 并排序供复审，尚不可检验的 `park` 并写明唤醒条件（只靠 `bibliographic_only` 文献支持的也先 `park`，等全文核验），被否定或重复的 `drop`。下一轮先检查上轮 `park` 的候选。区分观察、推断、方案和未决事项。若问题是“某个拟议实验值不值得跑”，先在已有的冻结逐靶点数据上检查该对比能否达到决策阈值：看各臂的逐靶点配对差值，由差值的离散程度和独立单位数估算最小可检出效应。若它大于阈值，或各臂输出几乎相同，就需要更多单位或换一个臂。臂间得分高度相关不是放弃对比的理由，它通常只反映靶点难度相同，反而让配对比较更灵敏；只有终点仅取决于排序时才用秩相关判断。任何调过的量都要记录其选择方式：跨折选择，还是在评分数据上选择（oracle）；引用 oracle 数值时须标明。
+5. 用 `scripts/resurface.py` 轮换抽取几条最久没看的未变化来源并重读（笔记和文献各抽一份），增量为空时也照做；同时从前几轮留下的新增或修改未审来源里抽几条积压，先抽最早的、修改的优先，读完照常处置。changed 一律按内容变化处理，不能当成路径问题跳过。然后分两段：**做梦**时把新证据、旧材料和文献放在一起，写出 5–10 个候选，只需一句主张和触发来源，全部标为 `proposed`；**醒来**时回到原始证据逐个判断，通过的都 `keep` 并排序供复审，尚不可检验的 `park` 并写明唤醒条件（只靠 `bibliographic_only` 文献支持的也先 `park`，等全文核验），被否定或重复的 `drop`。下一轮按原 ID 带上上一轮的全部候选：`park` 的看唤醒条件是否满足；`keep` 的在问题有答案前一直保留，有答案后写明结果并转为 `drop`；`drop` 的留作记录，有新证据才能重提。你的复审答复按原话记在 `caller_decision`，逐轮保留；只有你能定的事写成 `question` 并附 `recommendation`，每轮最多 3 个。区分观察、推断、方案和未决事项。若问题是“某个拟议实验值不值得跑”，先在已有的冻结逐靶点数据上检查该对比能否达到决策阈值：看各臂的逐靶点配对差值，由差值的离散程度和独立单位数估算最小可检出效应。若它大于阈值，或各臂输出几乎相同，就需要更多单位或换一个臂。臂间得分高度相关不是放弃对比的理由，它通常只反映靶点难度相同，反而让配对比较更灵敏；只有终点仅取决于排序时才用秩相关判断。任何调过的量都要记录其选择方式：跨折选择，还是在评分数据上选择（oracle）；引用 oracle 数值时须标明。
 6. 为每个保留的候选定义竞争预测、输入、数据划分或独立重复单位、指标、不确定性、反证条件和阈值。阈值和判读规则先写后算，并与运行目录放在一起。
 7. 按排序在预算内决定是否执行最小检查，并报告跑过的全部检查，包括无效结果。冻结证据不足时，输出 `PLAN_ONLY`。
 8. 保存报告、机器可读结果、精确命令、哈希、日志和交接信息。重试时复用已保存的交接负载，不要求模型分析逐字相同。
@@ -114,12 +115,13 @@ python scripts/evidence_delta.py scan --catalog catalog.json --previous runs/fir
 
 成功的一轮通常包括以下文件。
 
-- `DREAM_REPORT.md` 记录问题、证据地图、竞争预测和决策规则。使用论文时补充页码或段落
+- `DREAM_REPORT.md` 记录问题、证据地图、竞争预测和决策规则，并集中列出没有证据支持、由 Agent 自行选定的阈值和设定。使用论文时补充页码或段落
 - `RESULT.json` 记录机器可读状态、范围、哈希和下一步
 - `RUN.md` 记录执行过或计划执行的命令
+- `CLOCK.json`（给了时长时生成）记录目标时长、每轮用时和做了什么
 - `DELTA.json` 记录增量扫描结果
 - `RESURFACED.json` 记录本轮回看的旧来源和轮换状态，下一轮要用
-- `DREAM_CANDIDATES.json` 记录全部候选、状态、理由和唤醒条件，下一轮要用
+- `DREAM_CANDIDATES.json` 记录全部候选、状态、理由、唤醒条件和你的复审答复，下一轮要用
 - `LITERATURE_PROPOSALS.json`（文献模式发现新文献或需更正时生成）记录标识符、主张、页码或段落、分级和相关的内部主张，交给研究记忆同步审阅
 - `CORRECTION_REVIEW.json`（运行纠错回看时生成）记录纠错候选、原始证据核验和处置结果
 - `JUDGMENT_LEDGER.json`（运行纠错回看时生成）按判断记录范围、时间、主张、来源角色、来源链和唯一处置
@@ -134,11 +136,12 @@ python scripts/evidence_delta.py scan --catalog catalog.json --previous runs/fir
 
 ## 内容
 
-- [SKILL.md](SKILL.md) 研究流程，版本 0.8.3
+- [SKILL.md](SKILL.md) 研究流程，版本 0.8.4
 - [scripts/evidence_delta.py](scripts/evidence_delta.py) 增量证据扫描和检查点工具
 - [scripts/unindexed_results.py](scripts/unindexed_results.py) 找出已入清单但没有笔记提及的结果目录
 - [scripts/resurface.py](scripts/resurface.py) 轮换抽取未变化的旧来源和积压的未审来源供重读
-- [scripts/check_candidates.py](scripts/check_candidates.py) 写报告前检查候选文件的字段、来源和多样性
+- [scripts/check_candidates.py](scripts/check_candidates.py) 写报告前检查候选文件的字段、来源、多样性和跨轮延续
+- [scripts/run_clock.py](scripts/run_clock.py) 给本轮计时，没到目标时长就提示继续
 - [scripts/trace_numbers.py](scripts/trace_numbers.py) 把决策文档中的百分数和两位以上小数追溯到语料
 - [scripts/literature_sources.py](scripts/literature_sources.py) 自动查找 L2 文献层并按 LIT 条目拆成清单来源
 - [scripts/test_scripts.py](scripts/test_scripts.py) 脚本自检
