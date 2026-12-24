@@ -33,7 +33,7 @@ Each caller provides a project identifier, scope, approved read-only project rec
 Put the repository somewhere your agent can read and give it the path to `SKILL.md`. Fill in the fields below and send the prompt to the agent. An example budget is “dream for 30 minutes, checks on local CPU only”. “30 minutes” asks for the full time; “at most 30 minutes” lets the pass end early. Use `none` for the previous checkpoint on your first pass.
 
 ```text
-First read <path_to_repo>/SKILL.md and follow research-dreaming 0.8.4.
+First read <path_to_repo>/SKILL.md and follow research-dreaming 0.8.5.
 The project is <project> and the scope is <scope>.
 Approved read-only project evidence is <approved_project_records>.
 Write results to the independent directory <output_dir>.
@@ -139,12 +139,13 @@ Suppose the question is whether a model component yields at least a 0.5% relativ
 
 ## Included files
 
-- [SKILL.md](SKILL.md) research workflow, version 0.8.4
-- [scripts/evidence_delta.py](scripts/evidence_delta.py) incremental evidence scan and checkpoint utility
+- [SKILL.md](SKILL.md) research workflow, version 0.8.5
+- [scripts/evidence_delta.py](scripts/evidence_delta.py) incremental evidence scan, checkpoint, and narrowed-scope baseline (`narrow`) utility
 - [scripts/unindexed_results.py](scripts/unindexed_results.py) lists catalogued result folders that no note names
 - [scripts/resurface.py](scripts/resurface.py) rotates through unchanged old sources and backlogged unreviewed ones for re-reading
 - [scripts/check_candidates.py](scripts/check_candidates.py) checks the candidate file's fields, sources, diversity, and carry-over before the report
 - [scripts/run_clock.py](scripts/run_clock.py) times the pass and says to continue until the target is near
+- [scripts/dir_sha.py](scripts/dir_sha.py) lists every file's SHA-256 under a folder; identical output on two copies means the copy is complete
 - [scripts/trace_numbers.py](scripts/trace_numbers.py) traces a decision document's percentages and multi-decimal numbers to the corpus
 - [scripts/literature_sources.py](scripts/literature_sources.py) finds the L2 literature layer and splits it into one catalog source per LIT entry
 - [scripts/test_scripts.py](scripts/test_scripts.py) self-check for the scripts

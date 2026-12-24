@@ -158,6 +158,19 @@ def scan(args: argparse.Namespace) -> dict:
             "status": "CHANGES_FOUND" if (added or changed or removed) else "NO_NEW_EVIDENCE"}
 
 
+def narrow(args: argparse.Namespace) -> dict:
+    """Baseline for a catalog that covers part of a larger checkpoint's scope."""
+    project, scope, current = inventory(args.catalog)
+    p_project, p_scope, accepted = checkpoint_state(obj(load_json(args.checkpoint), "checkpoint"), "checkpoint")
+    if p_project != project:
+        fail("checkpoint project does not match catalog")
+    if p_scope == scope:
+        fail("catalog scope equals the checkpoint scope: pass the checkpoint to scan directly")
+    kept = {sid: rec for sid, rec in accepted.items() if sid in current}
+    return {"schema_version": SCHEMA, "command": "checkpoint", "project": project, "scope": scope,
+            "derived_from_scope": p_scope, "accepted": {sid: kept[sid] for sid in sorted(kept)}}
+
+
 def ledger_index(args: argparse.Namespace, result: dict) -> tuple[set[str], set[str]]:
     """Source IDs with a DEFER judgment, and source IDs whose ledger occurrence says what changed.
     The ledger is bound to the result by its hash."""
@@ -272,6 +285,10 @@ def main() -> int:
     scan_parser.add_argument("--catalog", required=True)
     scan_parser.add_argument("--previous")
     scan_parser.set_defaults(handler=scan)
+    narrow_parser = sub.add_parser("narrow")
+    narrow_parser.add_argument("--catalog", required=True)
+    narrow_parser.add_argument("--checkpoint", required=True)
+    narrow_parser.set_defaults(handler=narrow)
     cp_parser = sub.add_parser("checkpoint")
     cp_parser.add_argument("--scan", required=True)
     cp_parser.add_argument("--result", required=True)

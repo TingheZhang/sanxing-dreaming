@@ -146,6 +146,29 @@ def test_literature_discovery(tmp: Path) -> None:
     assert done.returncode == 2 and "duplicate" in done.stderr and not done.stdout, done
 
 
+def test_narrow_and_dir_sha(tmp: Path) -> None:
+    for n in ("a", "b"):
+        (tmp / f"{n}.md").write_text(n, encoding="utf-8")
+    both = {"project": "p", "scope": "all", "complete_inventory": True, "sources": [{"id": "a", "path": "a.md"}, {"id": "b", "path": "b.md"}]}
+    (tmp / "all.json").write_text(json.dumps(both), encoding="utf-8")
+    (tmp / "CK.json").write_text(run("evidence_delta.py", "scan", "--catalog", "all.json", cwd=tmp), encoding="utf-8")
+    first = json.loads((tmp / "CK.json").read_text())
+    ck = {"schema_version": first["schema_version"], "command": "checkpoint", "project": "p", "scope": "all", "accepted": first["candidate"]["sources"]}
+    (tmp / "CK.json").write_text(json.dumps(ck), encoding="utf-8")
+    part = {**both, "scope": "part", "sources": [{"id": "a", "path": "a.md"}]}
+    (tmp / "part.json").write_text(json.dumps(part), encoding="utf-8")
+    base = run("evidence_delta.py", "narrow", "--catalog", "part.json", "--checkpoint", "CK.json", cwd=tmp)
+    assert list(json.loads(base)["accepted"]) == ["a"] and json.loads(base)["scope"] == "part"
+    (tmp / "BASE.json").write_text(base, encoding="utf-8")
+    scan = json.loads(run("evidence_delta.py", "scan", "--catalog", "part.json", "--previous", "BASE.json", cwd=tmp))
+    assert scan["diff"]["added"] == {} and list(scan["diff"]["unchanged"]) == ["a"], scan["diff"]
+    sub = tmp / "d" / "x"
+    sub.mkdir(parents=True)
+    (sub / "f.txt").write_text("hi", encoding="utf-8")
+    line = run("dir_sha.py", str(tmp / "d"), cwd=tmp).strip()
+    assert line == f"{hashlib.sha256(b'hi').hexdigest()} x/f.txt", line
+
+
 def test_checkpoint_change(tmp: Path) -> None:
     (tmp / "a.md").write_text("v1\n", encoding="utf-8")
     (tmp / "catalog.json").write_text(json.dumps({"project": "p", "scope": "s", "complete_inventory": True,
@@ -320,7 +343,7 @@ def test_literature_sources(tmp: Path) -> None:
 
 
 if __name__ == "__main__":
-    for test in (test_trace_numbers, test_trace_values, test_unindexed_results, test_unindexed_names, test_resurface, test_resurface_backlog, test_checkpoint_change, test_check_candidates,
+    for test in (test_trace_numbers, test_trace_values, test_unindexed_results, test_unindexed_names, test_resurface, test_resurface_backlog, test_checkpoint_change, test_narrow_and_dir_sha, test_check_candidates,
                  test_run_clock, test_checkpoint_ledger, test_literature_sources, test_literature_discovery):
         with tempfile.TemporaryDirectory() as d:
             test(Path(d))

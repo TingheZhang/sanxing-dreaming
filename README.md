@@ -33,7 +33,7 @@ Sanxing 适合需要核对旧总结、基于已有项目记录形成下一步研
 把仓库放到 Agent 能读取的位置，将下方提示中的 `SKILL.md` 换成文件的实际路径。预算可以填「做梦 30 分钟，检查只用本地 CPU」。写「30 分钟」表示要做满，写「最多 30 分钟」则允许提前结束。首轮把检查点填为 `none`。
 
 ```text
-先读取 <path_to_repo>/SKILL.md，按 research-dreaming 0.8.4 执行。
+先读取 <path_to_repo>/SKILL.md，按 research-dreaming 0.8.5 执行。
 项目是 <project>，本轮范围是 <scope>。
 只读项目证据是 <approved_project_records>。
 结果写入独立目录 <output_dir>，预算是 <budget>。
@@ -136,12 +136,13 @@ python scripts/evidence_delta.py scan --catalog catalog.json --previous runs/fir
 
 ## 内容
 
-- [SKILL.md](SKILL.md) 研究流程，版本 0.8.4
-- [scripts/evidence_delta.py](scripts/evidence_delta.py) 增量证据扫描和检查点工具
+- [SKILL.md](SKILL.md) 研究流程，版本 0.8.5
+- [scripts/evidence_delta.py](scripts/evidence_delta.py) 增量证据扫描、检查点和缩小范围基线（`narrow`）工具
 - [scripts/unindexed_results.py](scripts/unindexed_results.py) 找出已入清单但没有笔记提及的结果目录
 - [scripts/resurface.py](scripts/resurface.py) 轮换抽取未变化的旧来源和积压的未审来源供重读
 - [scripts/check_candidates.py](scripts/check_candidates.py) 写报告前检查候选文件的字段、来源、多样性和跨轮延续
 - [scripts/run_clock.py](scripts/run_clock.py) 给本轮计时，没到目标时长就提示继续
+- [scripts/dir_sha.py](scripts/dir_sha.py) 列出目录内每个文件的 SHA-256，两份副本输出一致才算复制完整
 - [scripts/trace_numbers.py](scripts/trace_numbers.py) 把决策文档中的百分数和两位以上小数追溯到语料
 - [scripts/literature_sources.py](scripts/literature_sources.py) 自动查找 L2 文献层并按 LIT 条目拆成清单来源
 - [scripts/test_scripts.py](scripts/test_scripts.py) 脚本自检
